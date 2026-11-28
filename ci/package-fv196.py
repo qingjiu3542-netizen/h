@@ -1,0 +1,69 @@
+from pathlib import Path
+import ast,hashlib,json,plistlib,struct,subprocess,tempfile,zipfile
+R=Path(__file__).resolve().parents[1]
+status=json.loads((R/'ci/fv196-run.json').read_text())
+COMMIT=subprocess.check_output(['git','rev-parse','HEAD'],cwd=R,text=True).strip()
+assert status['head_sha']==COMMIT and status['conclusion']=='success'
+ARCHIVE=Path(status['archive']);ARCHES=[('arm64',0),('arm64e',0x80000002)]
+def sha(b):return hashlib.sha256(b).hexdigest()
+assert sha(ARCHIVE.read_bytes())==status['sha256']
+# Reuse only audited pure Mach-O verification functions, never execute the
+# old safe-area packager or reuse any old artifact/source/version metadata.
+module=ast.parse((R/'ci/package-safearea29.py').read_text())
+functions=[n for n in module.body if isinstance(n,ast.FunctionDef) and n.name in ('signature','fat_slices')]
+assert len(functions)==2
+exec(compile(ast.Module(body=functions,type_ignores=[]),'signature-verifiers','exec'),globals())
+MODE='host-route-probe';NAME='zzFVIndependentKeyboardRouteProbe'
+with zipfile.ZipFile(ARCHIVE) as z:
+ assert len(z.namelist())==len(set(z.namelist()))
+ rows=json.loads(z.read('build-results.json'));manifest={(x['mode'],x['arch']):x['sha256'] for x in rows}
+ assert len(rows)==len(manifest)==20
+ for row in rows:assert sha(z.read(row['mode']+'-'+row['arch']+'.dylib'))==row['sha256']
+ slices={};signed={}
+ for arch,subtype in ARCHES:
+  b=z.read(MODE+'-'+arch+'.dylib');assert sha(b)==manifest[(MODE,arch)]
+  assert b'FV196 fixedCanvas=414x736 landscapeCanvas=736x414 nativeRatioUnchanged=1' in b
+  assert b'KB dock applied' in b
+  assert all(k in b for k in (b'setMaskedCorners:',b'setMasksToBounds:',b'setCornerRadius:'))
+  for banned in (b'SA29 A1',b'SA29 B host-readback',b'KB app bridge',b'portrait real-event adapter installed'):
+   assert banned not in b
+  assert b'dynamically looked up' not in z.read(MODE+'-'+arch+'-imports.txt')
+  signed[arch]=signature(b,subtype);slices[arch]=b
+ fat=z.read('FVIndependent-'+MODE+'.dylib');assert fat_slices(fat)==slices
+ toolchain=z.read('toolchain.txt').decode()
+package='com.yanchu.fv196';version='0.1.30'
+out=R/(package+'_'+version+'_iphoneos-arm64e.deb')
+control=f'''Package: {package}
+Name: fv196
+Version: {version}
+Architecture: iphoneos-arm64e
+Maintainer: yanchu
+Section: Tweaks
+Depends: com.be-huge.floating-view (>= 1.6.0-6), firmware (>= 16.1)
+Conflicts: com.minis.floatingview.keyboard-host-route-test
+Replaces: com.minis.floatingview.keyboard-host-route-test
+Description: 增加fv16:9比例
+'''
+with tempfile.TemporaryDirectory() as td:
+ stage=Path(td)/'stage';lib=stage/'Library/MobileSubstrate/DynamicLibraries';deb=stage/'DEBIAN';lib.mkdir(parents=True);deb.mkdir()
+ (deb/'control').write_text(control)
+ (lib/(NAME+'.dylib')).write_bytes(fat)
+ plist=plistlib.dumps({'Filter':{'Bundles':['com.apple.springboard','com.apple.Preferences']}})
+ (lib/(NAME+'.plist')).write_bytes(plist)
+ candidate=Path(td)/out.name
+ subprocess.run(['dpkg-deb','--root-owner-group','-Zgzip','-b',str(stage),str(candidate)],check=True)
+ check=Path(td)/'check';subprocess.run(['dpkg-deb','-R',str(candidate),str(check)],check=True)
+ expected={str(p.relative_to(stage)):p.read_bytes() for p in stage.rglob('*') if p.is_file()}
+ actual={str(p.relative_to(check)):p.read_bytes() for p in check.rglob('*') if p.is_file()}
+ assert expected==actual and len(actual)==3
+ assert plistlib.loads(actual['Library/MobileSubstrate/DynamicLibraries/'+NAME+'.plist'])=={'Filter':{'Bundles':['com.apple.springboard','com.apple.Preferences']}}
+ assert fat_slices(actual['Library/MobileSubstrate/DynamicLibraries/'+NAME+'.dylib'])==slices
+ for arch,subtype in ARCHES:assert signature(slices[arch],subtype)==signed[arch]
+ for field,value in [('Package',package),('Name','fv196'),('Version',version),('Description','增加fv16:9比例'),('Architecture','iphoneos-arm64e')]:
+  assert subprocess.check_output(['dpkg-deb','-f',str(candidate),field],text=True).strip()==value
+ listing=subprocess.check_output(['dpkg-deb','-c',str(candidate)],text=True)
+ assert all('root/root' in line for line in listing.splitlines())
+ out.write_bytes(candidate.read_bytes())
+evidence={'commit':COMMIT,'ci':status,'package':package,'name':'fv196','description':'增加fv16:9比例','version':version,'deb':{'path':str(out),'bytes':out.stat().st_size,'sha256':sha(out.read_bytes())},'slices':signed,'verified_manifest_entries':len(rows),'filter_bundles':['com.apple.springboard','com.apple.Preferences'],'toolchain':toolchain,'device_validation':False,'confirmed_keyboard_avoidance_fix':False,'logical_canvas_portrait':[414,736],'logical_canvas_landscape':[736,414],'native_keyboard_reference_changed':False}
+(R/'ci/fv196-delivery-evidence.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps(evidence['deb'],ensure_ascii=False));print('PASS exact source Apple artifact, all 20 manifests, signed original arm64/arm64e slices, exact payload/filter/control. Device behavior not verified.')

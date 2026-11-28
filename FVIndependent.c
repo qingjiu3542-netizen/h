@@ -158,7 +158,7 @@ static id specifiers(id self,SEL cmd){
  id cached=objc_getAssociatedObject(self,&childCache);if(cached)return cached;
  id a=SEND(objc_getClass("NSMutableArray"),"array");Class ps=objc_getClass("PSSpecifier");
  id group=SEND(ps,"groupSpecifierWithName:",str("窗口比例"));
- SEND(group,"setProperty:forKey:",str("切换后关闭并重新打开小窗。16:9 竖向对应 9:16；应用重新排版兼容性需要实测。"),str("footerText"));SEND(a,"addObject:",group);
+ SEND(group,"setProperty:forKey:",str("fv196：16:9 固定逻辑画布 414×736，横向 736×414；原生比例不变。切换后关闭并重新打开小窗。"),str("footerText"));SEND(a,"addObject:",group);
  id x=SEND(ps,"preferenceSpecifierNamed:target:set:get:detail:cell:edit:",str("窗口比例"),self,S("fvAspectWrite:specifier:"),S("fvAspectRead:"),objc_getClass("PSListItemsController"),(long)2,(id)0);
  id ns[]={str("原生大小"),str("16:9")};id vs[]={SEND(objc_getClass("NSNumber"),"numberWithInt:",0),SEND(objc_getClass("NSNumber"),"numberWithInt:",1)};
  id names=SEND(objc_getClass("NSArray"),"arrayWithObjects:count:",ns,2);
@@ -312,6 +312,7 @@ __attribute__((constructor)) static void start(void){
  rawTrace("FPDIAG1 initializer: first-presentation diagnostic; geometry/settings hooks disabled; keyboard migration disabled");
 #else
  rawTrace("FVAspect8 constructor reached (before Foundation)");
+ rawTrace("FV196 fixedCanvas=414x736 landscapeCanvas=736x414 nativeRatioUnchanged=1");
  _dyld_register_func_for_add_image(imageAdded);
 #endif
  dispatch_async_f(&_dispatch_main_q,0,startOnMain);

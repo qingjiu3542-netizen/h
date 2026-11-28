@@ -199,6 +199,7 @@ static BOOL fvGComputeVirtual(double baseWidth,double hostWidth,double ratio,FVV
  if(!fvGNumber(sh)||!fvGNumber(hh)||!fvGNumber(scale)||sh<=0||hh<=0||scale<=0)return 0;
  out->sceneSize=(Size){baseWidth,sh};out->hostSize=(Size){hostWidth,hh};out->visualScale=scale;return 1;
 }
+static void fvGCRestore(id h);
 #include "FVRestore.inc"
 /* Returns -1 when window coverage cannot be measured. */
 static int fvGWindowCoverage(id item,Rect itemBounds){
@@ -265,6 +266,7 @@ static void fvGPAssign(void *v,unsigned field){
  case 4:fvGSetCenter(c->remote,c->remoteCenter);break;
  }
 }
+#include "FVHostCorners.inc"
 static void fvGApply(id h){
  if(!fvGMain()||objc_getAssociatedObject(h,&fvGBusyKey))return;
 #ifdef FV_KEYBOARD_HOST_ROUTE_PROBE
@@ -273,6 +275,14 @@ static void fvGApply(id h){
  id p=SEND(h,"superview"),scene=ivar(h,"appScene"),r=ivar(h,"hostingView"),cached=ivar(h,"appSetting");
  id state=objc_getAssociatedObject(h,&fvGStateKey),settings=0;
  int active=enabled();
+ if(!active||!state||!scene||!fvGIdentical(state,"scene",scene)||
+    !fvGIdentical(state,"parent",p)||!fvGIdentical(state,"remote",r)){
+  fvGCRestore(h);
+  if(SEND(h,"superview")!=p||ivar(h,"appScene")!=scene||ivar(h,"appSetting")!=cached||
+     ivar(h,"hostingView")!=r||objc_getAssociatedObject(h,&fvGStateKey)!=state||active!=enabled()){
+   fvGRequest(h);return;
+  }
+ }
 #ifdef FV_KEYBOARD_DOCK_EXPERIMENT
  if(!active)fvKDDropForHost(h);
 #endif
@@ -430,6 +440,14 @@ static void fvGApply(id h){
 #ifdef FV_COMPLETE_MODE
  if(committed)committed=fvGFirstPresentationMatches(h,scene,cached,r,p,state,orientation);
 #endif
+ if(committed){
+  fvGCApply(&presentation);
+  committed=fvGPCurrent(&presentation);
+  for(unsigned i=0;i<5&&committed;i++)committed=fvGPMatches(&presentation,i);
+#ifdef FV_COMPLETE_MODE
+  if(committed)committed=fvGFirstPresentationMatches(h,scene,cached,r,p,state,orientation);
+#endif
+ }
  SEND(state,"release");SEND(p,"release");SEND(r,"release");SEND(cached,"release");SEND(scene,"release");SEND(h,"release");
  if(!committed){fvGDecision(17,"ratio: live presentation commit interrupted or unaccepted");goto retry;}
 #ifdef FV_COMPLETE_MODE

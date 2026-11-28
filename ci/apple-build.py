@@ -8,10 +8,11 @@ def capture(*args):
  return subprocess.check_output(list(map(str,args)),cwd=R,text=True).strip()
 sdk=capture('xcrun','--sdk','iphoneos','--show-sdk-path')
 (B/'toolchain.txt').write_text(capture('xcodebuild','-version')+'\n'+capture('xcrun','clang','--version')+'\nSDK: '+sdk+'\n')
-for test in ('test-first-mount','test-first-presentation','test-restore','test-keyboard-avoidance','test-ratio-activation','test-keyboard-mode','test-presentation-commit','test-keyboard-dock','test-keyboard-native-flags','test-keyboard-app-frame','test-keyboard-native-layout','test-keyboard-measured','test-keyboard-first-event','test-keyboard-app-status','test-keyboard-host-route'):
+for test in ('test-first-mount','test-first-presentation','test-restore','test-keyboard-avoidance','test-ratio-activation','test-keyboard-mode','test-presentation-commit','test-keyboard-dock','test-keyboard-native-flags','test-keyboard-app-frame','test-keyboard-native-layout','test-keyboard-measured','test-keyboard-first-event','test-keyboard-app-status','test-keyboard-host-route','test-keyboard-orientation','test-keyboard-view-placement'):
  exe=B/test
  run('xcrun','clang','-std=c11','-Wall','-Wextra','-Werror',R/(test+'.c'),'-o',exe)
  run(exe)
+run('python3',R/'test-host-corners.py')
 run('python3',R/'test-scene-commit-reentry.py')
 run('python3',R/'test-scene-settings-freshness.py')
 run('python3',R/'test-keyboard-native-adapter.py')

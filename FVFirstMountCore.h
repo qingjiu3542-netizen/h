@@ -3,18 +3,17 @@
  * referenced scene, cache and baseline while calling out to scene APIs. */
 #ifndef FV_FIRST_MOUNT_CORE_H
 #define FV_FIRST_MOUNT_CORE_H
-/* Scene dimensions are oriented; host dimensions are handled separately. */
+/* Fixed 16:9 logical canvas: 414x736 portrait, 736x414 landscape.
+ * Native dimensions validate the source orientation only. Presentation size
+ * and the original native-frame restore snapshot remain independent. */
 static inline int fvRatioSceneSize(double width,double height,long orientation,
                                   double *outWidth,double *outHeight){
  if(orientation<1||orientation>4||!outWidth||!outHeight||
     !__builtin_isfinite(width)||!__builtin_isfinite(height)||width<=0||height<=0)return 0;
  int landscape=orientation==3||orientation==4;
  if((landscape&&width<height)||(!landscape&&height<width))return 0;
- double edge=landscape?height:width;
- double longEdge=edge*(16.0/9.0);
- if(!__builtin_isfinite(longEdge))return 0;
- *outWidth=landscape?longEdge:edge;
- *outHeight=landscape?edge:longEdge;
+ *outWidth=landscape?736.0:414.0;
+ *outHeight=landscape?414.0:736.0;
  return 1;
 }
 static inline int fvRatioSceneBottomAligned(double x,double y,double nativeWidth,double nativeHeight,

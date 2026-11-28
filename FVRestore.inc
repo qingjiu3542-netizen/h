@@ -60,6 +60,7 @@ static void fvGRCommit(void *v){
  }
 }
 static FVRestoreResult fvGRestore(id h,int mode){
+ fvGCRestore(h);
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
  fvSAStopForHost(h);
 #endif
