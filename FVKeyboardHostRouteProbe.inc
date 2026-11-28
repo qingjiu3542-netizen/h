@@ -12,6 +12,7 @@ extern double CFAbsoluteTimeGetCurrent(void);
 extern int snprintf(char *,U,const char *,...);
 extern int getpid(void);
 static void fvKHLog(const char *event){
+ if(!fvDiagnosticsOn())return;
  char line[1500];int n=snprintf(line,sizeof line,"%s\n",event);if(n<=0)return;
  U length=(U)n;if(length>=sizeof line)length=sizeof line-1;
  const char *paths[]={"/tmp/FVAspect8.log","/var/mobile/Library/Preferences/FVAspect8.log"};
@@ -148,10 +149,18 @@ static void fvKHStateIdentity(unsigned seq,id state){
  }
 }
 static void fvKHObserveHost(id host){
+ if(!fvDiagnosticsOn())return;
  if(!host||!fvGMain()||!fvGKind(host,fvGHostClass))return;
  if(!fvKHHosts)fvKHHosts=SEND(SEND(objc_getClass("NSHashTable"),"weakObjectsHashTable"),"retain");
  if(fvKHHosts)SEND(fvKHHosts,"addObject:",host);
  __atomic_store_n(&fvKHCurrentMode,enabled()?1u:0u,__ATOMIC_RELAXED);
+}
+static int fvKHRecordsOn(void){
+#ifdef FV_SCENE_SAFEAREA_EXPERIMENT
+ return 1; /* Do not gate functional cleanup. */
+#else
+ return fvDiagnosticsOn();
+#endif
 }
 typedef struct{unsigned previous;} FVKHScope;
 static void fvKHClose(FVKHScope *scope){fvKHDepth=scope->previous;}
@@ -161,6 +170,7 @@ static void fvKHRecord(unsigned kind,id receiver,id eventScene,Rect plain,Rect i
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
  fvSAEvent(kind,receiver,state); /* Before diagnostic quotas; never quota-gate cleanup. */
 #endif
+ if(!fvDiagnosticsOn())return;
  int isMain=fvGMain();unsigned mode=isMain?(enabled()?1u:0u):__atomic_load_n(&fvKHCurrentMode,__ATOMIC_RELAXED);
  if(!isMain){
   static unsigned workerCounts[10][2];
@@ -242,17 +252,17 @@ static void fvKHRecord(unsigned kind,id receiver,id eventScene,Rect plain,Rect i
 }
 static FVKHBool fvKHShow(id self,SEL cmd,id inputViews,id placement,id scene){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<0;
- if(!(scope.previous&(1u<<0)))fvKHRecord(0,self,scene,(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},-1,-1,-1,0,inputViews,placement);
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<0)))fvKHRecord(0,self,scene,(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},-1,-1,-1,0,inputViews,placement);
  return ((FVKHBool(*)(id,SEL,id,id,id))fvKHShowOriginal)(self,cmd,inputViews,placement,scene);
 }
 static void fvKHArbiter(id self,SEL cmd,Rect plain,Rect iav,FVKHBool relevant,FVKHBool showing,FVKHBool notify,id scene){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<1;
- if(!(scope.previous&(1u<<1)))fvKHRecord(1,self,scene,plain,iav,relevant,showing,notify,0,0,0);
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<1)))fvKHRecord(1,self,scene,plain,iav,relevant,showing,notify,0,0,0);
  ((void(*)(id,SEL,Rect,Rect,FVKHBool,FVKHBool,FVKHBool,id))fvKHArbiterOriginal)(self,cmd,plain,iav,relevant,showing,notify,scene);
 }
 static void fvKHPrepare(id self,SEL cmd,Rect plain,Rect iav,FVKHBool relevant,FVKHBool showing,FVKHBool notify,id scene){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<2;
- if(!(scope.previous&(1u<<2)))fvKHRecord(2,self,scene,plain,iav,relevant,showing,notify,0,0,0);
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<2)))fvKHRecord(2,self,scene,plain,iav,relevant,showing,notify,0,0,0);
  ((void(*)(id,SEL,Rect,Rect,FVKHBool,FVKHBool,FVKHBool,id))fvKHPrepareOriginal)(self,cmd,plain,iav,relevant,showing,notify,scene);
 }
 /* Per-concrete-class original IMPs. Base is installed first; subclass
@@ -260,7 +270,7 @@ static void fvKHPrepare(id self,SEL cmd,Rect plain,Rect iav,FVKHBool relevant,FV
 static IMP fvKHSignalImp[5],fvKHQueueImp[5],fvKHQueueWithCompletionImp[5],fvKHDidHandleImp[5];
 static void fvKHSignalBody(unsigned slot,id self,SEL cmd,id state,id completion){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<3;
- if(!(scope.previous&(1u<<3)))fvKHRecord(3,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},-1,-1,-1,state,0,0);
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<3)))fvKHRecord(3,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},-1,-1,-1,state,0,0);
  ((void(*)(id,SEL,id,id))fvKHSignalImp[slot])(self,cmd,state,completion);
 }
 #define FVKH_SIGNAL_WRAPPER(N) static void fvKHSignal##N(id s,SEL c,id a,id b){fvKHSignalBody(N,s,c,a,b);}
@@ -268,7 +278,7 @@ FVKH_SIGNAL_WRAPPER(0) FVKH_SIGNAL_WRAPPER(1) FVKH_SIGNAL_WRAPPER(2) FVKH_SIGNAL
 static IMP fvKHSignalWrappers[5]={(IMP)fvKHSignal0,(IMP)fvKHSignal1,(IMP)fvKHSignal2,(IMP)fvKHSignal3,(IMP)fvKHSignal4};
 static void fvKHQueueBody(unsigned slot,id self,SEL cmd,id state,id completion){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<4;
- if(!(scope.previous&(1u<<4)))fvKHRecord(4,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},-1,-1,-1,state,0,0);
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<4)))fvKHRecord(4,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},-1,-1,-1,state,0,0);
  ((void(*)(id,SEL,id,id))fvKHQueueImp[slot])(self,cmd,state,completion);
 }
 #define FVKH_QUEUE_WRAPPER(N) static void fvKHQueue##N(id s,SEL c,id a,id b){fvKHQueueBody(N,s,c,a,b);}
@@ -276,7 +286,7 @@ FVKH_QUEUE_WRAPPER(0) FVKH_QUEUE_WRAPPER(1) FVKH_QUEUE_WRAPPER(2) FVKH_QUEUE_WRA
 static IMP fvKHQueueWrappers[5]={(IMP)fvKHQueue0,(IMP)fvKHQueue1,(IMP)fvKHQueue2,(IMP)fvKHQueue3,(IMP)fvKHQueue4};
 static void fvKHQueueCompletionBody(unsigned slot,id self,SEL cmd,id completion){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<8;
- if(!(scope.previous&(1u<<8)))fvKHRecord(8,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},-1,-1,-1,(fvGMain()?fvKHObject(self,"currentState"):0),0,0);
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<8)))fvKHRecord(8,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},-1,-1,-1,(fvGMain()?fvKHObject(self,"currentState"):0),0,0);
  ((void(*)(id,SEL,id))fvKHQueueWithCompletionImp[slot])(self,cmd,completion);
 }
 #define FVKH_QC_WRAPPER(N) static void fvKHQueueCompletion##N(id s,SEL c,id a){fvKHQueueCompletionBody(N,s,c,a);}
@@ -284,7 +294,7 @@ FVKH_QC_WRAPPER(0) FVKH_QC_WRAPPER(1) FVKH_QC_WRAPPER(2) FVKH_QC_WRAPPER(3) FVKH
 static IMP fvKHQueueCompletionWrappers[5]={(IMP)fvKHQueueCompletion0,(IMP)fvKHQueueCompletion1,(IMP)fvKHQueueCompletion2,(IMP)fvKHQueueCompletion3,(IMP)fvKHQueueCompletion4};
 static FVKHBool fvKHDidHandleBody(unsigned slot,id self,SEL cmd,id information,FVKHBool snapshot,FVKHBool local){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<5;
- if(!(scope.previous&(1u<<5)))fvKHRecord(5,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},snapshot,local,-1,information,0,0);
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<5)))fvKHRecord(5,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},snapshot,local,-1,information,0,0);
  return ((FVKHBool(*)(id,SEL,id,FVKHBool,FVKHBool))fvKHDidHandleImp[slot])(self,cmd,information,snapshot,local);
 }
 #define FVKH_DH_WRAPPER(N) static FVKHBool fvKHDidHandle##N(id s,SEL c,id i,FVKHBool a,FVKHBool b){return fvKHDidHandleBody(N,s,c,i,a,b);}
@@ -292,12 +302,12 @@ FVKH_DH_WRAPPER(0) FVKH_DH_WRAPPER(1) FVKH_DH_WRAPPER(2) FVKH_DH_WRAPPER(3) FVKH
 static IMP fvKHDidHandleWrappers[5]={(IMP)fvKHDidHandle0,(IMP)fvKHDidHandle1,(IMP)fvKHDidHandle2,(IMP)fvKHDidHandle3,(IMP)fvKHDidHandle4};
 static FVKHBool fvKHRemoteChanged(id self,SEL cmd,id information,FVKHBool snapshot,FVKHBool local){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<6;
- if(!(scope.previous&(1u<<6)))fvKHRecord(6,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},snapshot,local,-1,information,0,0);
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<6)))fvKHRecord(6,self,(fvGMain()?fvKHObject(self,"requiredScene"):0),(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},snapshot,local,-1,information,0,0);
  return ((FVKHBool(*)(id,SEL,id,FVKHBool,FVKHBool))fvKHRemoteChangedOriginal)(self,cmd,information,snapshot,local);
 }
 static void fvKHUIHostVisibility(id self,SEL cmd,Rect frame,FVKHBool visible,FVKHBool tracking){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<10;
- if(!(scope.previous&(1u<<10))){
+ if(fvDiagnosticsOn()&&!(scope.previous&(1u<<10))){
   int main=fvGMain();unsigned mode=main?(enabled()?1u:0u):__atomic_load_n(&fvKHCurrentMode,__ATOMIC_RELAXED);
   int active=visible||frame.size.width>0||frame.size.height>0;
   if(fvKHTake(&fvKHUIHostCounts[mode][active?1:0],active?12u:4u)){
@@ -310,7 +320,7 @@ static void fvKHUIHostVisibility(id self,SEL cmd,Rect frame,FVKHBool visible,FVK
 }
 static void fvKHIAVHook(id self,SEL cmd,FVKHBool destination,double height,FVKHBool relevant,FVKHBool notify,id scene){
  FVKHScope scope __attribute__((cleanup(fvKHClose)))={fvKHDepth};fvKHDepth|=1u<<9;
- if(!(scope.previous&(1u<<9))){
+ if(fvKHRecordsOn()&&!(scope.previous&(1u<<9))){
   static unsigned samples;if(fvKHTake(&samples,16)){char line[180];snprintf(line,sizeof line,"KHIAV argument-only destination=%d iavHeight=%.3f relevant=%d notify=%d",(int)destination,height,(int)relevant,(int)notify);fvKHLog(line);}
   fvKHRecord(9,self,scene,(Rect){{0,0},{0,0}},(Rect){{0,0},{0,0}},relevant,destination,notify,0,0,0);
  }

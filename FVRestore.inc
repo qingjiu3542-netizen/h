@@ -24,10 +24,17 @@ static int fvGRSubmit(void *v){
  if(!fvGSettings(c->scene,c->cached,&settings))return 0;
  SEND(settings,"retain");
  if(!fvGRIdentity(c)||!fvGROrientation(c)||SEND(c->scene,"settings")!=settings)goto done;
- if(fvGSameRect(rect(settings,"frame"),c->original)){result=1;goto done;}
+ if(fvGSameRect(rect(settings,"frame"),c->original)
+#ifdef FV_DISPLAY_REFERENCE_MODE
+    &&fvDRRestored(c->state,settings)
+#endif
+ ){result=1;goto done;}
  copy=SEND(settings,"mutableCopy");
  if(!fvGHas(copy,"setFrame:")||SEND(c->scene,"settings")!=settings)goto done;
  setrect(copy,"setFrame:",c->original);
+#ifdef FV_DISPLAY_REFERENCE_MODE
+ if(!fvDRRestoreCopy(c->state,settings,copy))goto done;
+#endif
  if(!fvGRIdentity(c)||!fvGROrientation(c)||SEND(c->scene,"settings")!=settings)goto done;
  SEND(c->scene,"updateSettings:withTransitionContext:completion:",copy,(id)0,(id)0);
  result=1;
@@ -36,7 +43,11 @@ static int fvGRSubmit(void *v){
 }
 static int fvGRAccepted(void *v){
  FVRestoreContext *c=v;id s=SEND(c->scene,"settings");
- return fvGHas(s,"frame")&&fvGSameRect(rect(s,"frame"),c->original);
+ return fvGHas(s,"frame")&&fvGSameRect(rect(s,"frame"),c->original)
+#ifdef FV_DISPLAY_REFERENCE_MODE
+  &&fvDRRestored(c->state,s)&&fvDRCache(c->state,c->cached,1)
+#endif
+ ;
 }
 static void fvGRCommit(void *v){
  FVRestoreContext *c=v;

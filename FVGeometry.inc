@@ -108,6 +108,10 @@ static BOOL fvGSettings(id scene,id cached,id *settings){
 }
 #include "FVFirstMountCore.h"
 static BOOL fvGTargetSceneFrame(Rect nativeFrame,long orientation,Rect *out);
+#if defined(FV_COMPLETE_MODE) && !defined(FV_SCENE_SAFEAREA_EXPERIMENT)
+#define FV_DISPLAY_REFERENCE_MODE 1
+#include "FVDisplayReference.inc"
+#endif
 static BOOL fvGFirstPresentationMatches(id h,id scene,id cached,id r,id p,id state,long orientation){
  if(!fvGMain()||!h||!scene||!cached||!r||!p||!state||
     objc_getAssociatedObject(h,&fvGStateKey)!=state||ivar(h,"appScene")!=scene||
@@ -152,11 +156,21 @@ static BOOL fvGSceneFrame(id h,id scene,id expectedSettings,id cached,Rect frame
  BOOL result=0;id copy=0;
  if(!fvGSceneContextCurrent(h,scene,cached,state,p,r,w))goto done;
  BOOL changed=!fvGSameRect(rect(settings,"frame"),frame);
+#ifdef FV_DISPLAY_REFERENCE_MODE
+ id display=fvDRPrepare(state,settings,cached);
+ if(!display||!fvGSceneContextCurrent(h,scene,cached,state,p,r,w)||SEND(scene,"settings")!=settings){
+  trace("display reference refused: unavailable ABI, unknown owner or invalid override");goto done;
+ }
+ changed=changed||!fvDREqual(fvDRGet(settings),display);
+#endif
  if(changed){
   if(SEND(scene,"settings")!=settings)goto done;
   copy=SEND(settings,"mutableCopy");
   if(!fvGHas(copy,"setFrame:")||SEND(scene,"settings")!=settings)goto done;
   setrect(copy,"setFrame:",frame);
+#ifdef FV_DISPLAY_REFERENCE_MODE
+  if(!fvDRSet(copy,display))goto done;
+#endif
   if(!fvGSceneContextCurrent(h,scene,cached,state,p,r,w)||
      SEND(scene,"settings")!=settings)goto done;
   SEND(scene,"updateSettings:withTransitionContext:completion:",copy,(id)0,(id)0);
@@ -168,12 +182,24 @@ static BOOL fvGSceneFrame(id h,id scene,id expectedSettings,id cached,Rect frame
   trace("scene frame not yet accepted; keeping local geometry unchanged");
   goto done;
  }
+#ifdef FV_DISPLAY_REFERENCE_MODE
+ if(!fvDRAccepted(state,accepted)){
+  trace("display reference not accepted; retaining baseline for restore");goto done;
+ }
+#endif
  if(!fvGSceneContextCurrent(h,scene,cached,state,p,r,w))goto done;
  Rect cacheFrame=rect(cached,"frame");
  if(!fvGSceneContextCurrent(h,scene,cached,state,p,r,w))goto done;
  if(!fvGSameRect(cacheFrame,frame))setrect(cached,"setFrame:",frame);
  if(!fvGSceneContextCurrent(h,scene,cached,state,p,r,w))goto done;
+#ifdef FV_DISPLAY_REFERENCE_MODE
+ if(!fvDRCache(state,cached,0)||!fvGSceneContextCurrent(h,scene,cached,state,p,r,w))goto done;
+#endif
  accepted=SEND(scene,"settings");
+#ifdef FV_DISPLAY_REFERENCE_MODE
+ if(!fvDRAccepted(state,accepted)||!fvDREqual(fvDRGet(cached),display))goto done;
+ if(changed)trace("fv196 display reference accepted: per-Scene bounds/reference=414x736 in display axes; client propagation unverified");
+#endif
  result=fvGHas(accepted,"frame")&&fvGSameRect(rect(accepted,"frame"),frame)&&
   fvGSameRect(rect(cached,"frame"),frame)&&
   fvGSceneContextCurrent(h,scene,cached,state,p,r,w);

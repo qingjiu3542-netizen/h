@@ -24,6 +24,9 @@ static unsigned fvKHSession,fvKHSegmentsClosed,fvKHSessionLimitNoted,fvKHDetailT
 static int fvKHObservedPhase=-1;static double fvKHStartedAt;static unsigned char fvKHCorrelationSalt;
 static _Thread_local unsigned fvKHDepth;static IMP fvKHRemoteChangedOriginal,fvKHShowOriginal;
 static int mainThread=1,ratio,getters,forwards,logs,sessionLogs,quotaLogs,hardLogs,remoteReads,encodingLogs,identityLogs;
+static int fvDiagnosticsEnabled=1;
+static int fvDiagnosticsOn(void){return fvDiagnosticsEnabled;}
+static int fvKHRecordsOn(void){return fvDiagnosticsOn();}
 static char last[1600],lastState[1600],lastIdentity[1600];static Rect remoteRect={{-12.25,93.875},{430.5,378.125}},lastRemote;
 static const char *fields[]={"hostBundleIdentifier","sourceBundleIdentifier","sourceDisplayIdentifier","sourceSceneIdentityString"};
 static int fvGMain(void){return mainThread;}static int enabled(void){assert(mainThread);return ratio;}

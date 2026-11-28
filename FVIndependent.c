@@ -18,7 +18,14 @@ extern void dispatch_async_f(void*,void*,void(*)(void*)); extern void *_dispatch
 #define SEND(o,s,...) PICK(_,##__VA_ARGS__,M8,M7,M6,M5,M4,M3,M2,M1,M0)(o,s,##__VA_ARGS__)
 static id str(const char*x){return SEND(objc_getClass("NSString"),"stringWithUTF8String:",x);}
 extern int open(const char*,int,...);extern long write(int,const void*,U);extern int close(int);extern U strlen(const char*);extern void NSLog(id,...);
+typedef void (*FVNotificationCallback)(void*,const void*,void*,const void*,void*);
+extern void *CFNotificationCenterGetDarwinNotifyCenter(void);
+extern void CFNotificationCenterAddObserver(void*,const void*,FVNotificationCallback,void*,const void*,int);
+extern void CFNotificationCenterPostNotification(void*,void*,const void*,const void*,BOOL);
+static volatile int fvDiagnosticState;
+static int fvDiagnosticsOn(void){return __atomic_load_n(&fvDiagnosticState,__ATOMIC_ACQUIRE)!=0;}
 static void rawTrace(const char *event){
+ if(!fvDiagnosticsOn())return;
 #ifdef FV_FIRST_PRESENTATION_PROBE
  const char *paths[]={"/tmp/FVFirstPresentation.log","/var/mobile/Library/Preferences/FVFirstPresentation.log"};
 #else
@@ -27,7 +34,7 @@ static void rawTrace(const char *event){
  // Darwin O_WRONLY | O_APPEND | O_CREAT; works before Foundation initializes.
  for(int i=0;i<2;i++){int fd=open(paths[i],0x209,0644);if(fd>=0){write(fd,event,strlen(event));write(fd,"\n",1);close(fd);}}
 }
-static void trace(const char *event){rawTrace(event);
+static void trace(const char *event){if(!fvDiagnosticsOn())return;rawTrace(event);
 #ifdef FV_FIRST_PRESENTATION_PROBE
  NSLog(str("[FPDIAG1] %s"),event);
 #else
@@ -35,6 +42,30 @@ static void trace(const char *event){rawTrace(event);
 #endif
 }
 static id prefs(void){return SEND(SEND(objc_getClass("NSUserDefaults"),"alloc"),"initWithSuiteName:",str("com.minis.floatingview.aspect"));}
+static id fvDiagnosticNotificationName;
+static int fvDiagnosticsObserverInstalled;
+static void fvDiagnosticRefresh(void){
+ id p=prefs();if(!p){__atomic_store_n(&fvDiagnosticState,0,__ATOMIC_RELEASE);return;}
+ SEND(p,"synchronize");id v=SEND(p,"objectForKey:",str("diagnostics"));
+ int on=v?((BOOL(*)(id,SEL))objc_msgSend)(v,S("boolValue")):0;
+ __atomic_store_n(&fvDiagnosticState,on?1:0,__ATOMIC_RELEASE);SEND(p,"release");
+}
+static void fvDiagnosticNotification(void *center,const void *observer,void *name,const void *object,void *userInfo){
+ (void)center;(void)observer;(void)name;(void)object;(void)userInfo;fvDiagnosticRefresh();
+}
+static void fvDiagnosticObserve(void){
+ if(!fvDiagnosticNotificationName)fvDiagnosticNotificationName=SEND(str("com.minis.floatingview.aspect.diagnostics.changed"),"retain");
+ void *center=CFNotificationCenterGetDarwinNotifyCenter();
+ if(center&&fvDiagnosticNotificationName&&!fvDiagnosticsObserverInstalled){
+  CFNotificationCenterAddObserver(center,&fvDiagnosticsObserverInstalled,fvDiagnosticNotification,(void*)fvDiagnosticNotificationName,0,4);
+  fvDiagnosticsObserverInstalled=1;
+ }
+ fvDiagnosticRefresh();
+}
+static void fvDiagnosticPost(void){
+ void *center=CFNotificationCenterGetDarwinNotifyCenter();
+ if(center&&fvDiagnosticNotificationName)CFNotificationCenterPostNotification(center,(void*)fvDiagnosticNotificationName,0,0,1);
+}
 static int enabled(void){id p=prefs();int n=((long(*)(id,SEL,id))objc_msgSend)(p,S("integerForKey:"),str("ratio"));SEND(p,"release");return n==1;}
 static Rect rect(id o,const char*s){return ((Rect(*)(id,SEL))objc_msgSend)(o,S(s));}
 static Transform trans(id o){return ((Transform(*)(id,SEL))objc_msgSend)(o,S("transform"));}
@@ -138,7 +169,7 @@ static char rootGuard,childCache;
 static id moduleInfo(void){
  FVImageInfo info={0};dladdr((const void*)moduleInfo,&info);
  id executable=SEND(SEND(objc_getClass("NSBundle"),"mainBundle"),"executablePath");
- return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("FVAspect8\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
+ return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.31\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
 }
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
 static id fvSAReadPref(id self,SEL cmd,id sp){
@@ -179,8 +210,27 @@ static id specifiers(id self,SEL cmd){
 #endif
  group=SEND(ps,"groupSpecifierWithName:",str("加载诊断"));
  SEND(group,"setProperty:forKey:",moduleInfo(),str("footerText"));SEND(a,"addObject:",group);
+ id dx=SEND(ps,"preferenceSpecifierNamed:target:set:get:detail:cell:edit:",str("记录诊断"),self,S("fvDiagnosticWrite:specifier:"),S("fvDiagnosticRead:"),(id)0,(long)6,(id)0);
+ SEND(dx,"setProperty:forKey:",str("FVAspectDiagnostics"),str("id"));
+ SEND(dx,"setProperty:forKey:",str("diagnostics"),str("key"));
+ SEND(dx,"setProperty:forKey:",str("com.minis.floatingview.aspect"),str("defaults"));
+ id diagnosticDefault=SEND(objc_getClass("NSNumber"),"numberWithBool:",0);
+ SEND(dx,"setProperty:forKey:",diagnosticDefault,str("default"));SEND(a,"addObject:",dx);
  objc_setAssociatedObject(self,&childCache,a,1); // RETAIN_NONATOMIC
  SEND(self,"setValue:forKey:",a,str("_specifiers"));trace("ratio child opened; specifiers cached");return a;
+}
+static id fvDiagnosticRead(id self,SEL cmd,id sp){
+ (void)self;(void)cmd;(void)sp;fvDiagnosticObserve();
+ return SEND(objc_getClass("NSNumber"),"numberWithBool:",fvDiagnosticsOn());
+}
+static void fvDiagnosticWrite(id self,SEL cmd,id value,id sp){
+ (void)self;(void)cmd;(void)sp;fvDiagnosticObserve();
+ int on=(U)SEND(value,"boolValue")!=0;
+ __atomic_store_n(&fvDiagnosticState,on,__ATOMIC_RELEASE);
+ id p=prefs(),boxed=SEND(objc_getClass("NSNumber"),"numberWithBool:",on);
+ SEND(p,"setObject:forKey:",boxed,str("diagnostics"));
+ SEND(p,"synchronize");SEND(p,"release");fvDiagnosticPost();
+ if(on)trace("fv196 0.1.31 diagnostic recording started; per-Scene reference candidate");
 }
 static id readPref(id self,SEL cmd,id sp){id p=prefs();id v=SEND(p,"objectForKey:",str("ratio"));if(!v)v=SEND(objc_getClass("NSNumber"),"numberWithInt:",0);SEND(v,"retain");SEND(p,"release");return SEND(v,"autorelease");}
 static void writePref(id self,SEL cmd,id value,id sp){
@@ -252,6 +302,8 @@ static void installPrefs(void *unused){
   class_addMethod(ratioController,S("specifiers"),(IMP)specifiers,"@@:");
   class_addMethod(ratioController,S("fvAspectRead:"),(IMP)readPref,"@@:@");
   class_addMethod(ratioController,S("fvAspectWrite:specifier:"),(IMP)writePref,"v@:@@");
+  class_addMethod(ratioController,S("fvDiagnosticRead:"),(IMP)fvDiagnosticRead,"@@:@");
+  class_addMethod(ratioController,S("fvDiagnosticWrite:specifier:"),(IMP)fvDiagnosticWrite,"v@:@@");
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
   class_addMethod(ratioController,S("fvSARead:"),(IMP)fvSAReadPref,"@@:@");
   class_addMethod(ratioController,S("fvSAWrite:specifier:"),(IMP)fvSAWritePref,"v@:@@");
@@ -289,6 +341,7 @@ static void imageAdded(const void *header,long slide){
 #endif
 }
 static void startOnMain(void *unused){
+ fvDiagnosticObserve();
  trace("main queue reached; Foundation available");
 #if !defined(FV_FIRST_PRESENTATION_PROBE) && (!defined(FV_FIRST_MOUNT_MODE) || defined(FV_COMPLETE_MODE))
  installPrefs(0);

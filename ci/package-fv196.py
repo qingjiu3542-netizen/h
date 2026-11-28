@@ -24,6 +24,8 @@ with zipfile.ZipFile(ARCHIVE) as z:
   b=z.read(MODE+'-'+arch+'.dylib');assert sha(b)==manifest[(MODE,arch)]
   assert b'FV196 fixedCanvas=414x736 landscapeCanvas=736x414 nativeRatioUnchanged=1' in b
   assert b'KB dock applied' in b
+  assert b'fv196 display reference accepted: per-Scene' in b
+  assert all(k in b for k in (b'copyWithOverrideBounds:',b'referenceBounds',b'setDisplayConfiguration:'))
   assert all(k in b for k in (b'setMaskedCorners:',b'setMasksToBounds:',b'setCornerRadius:'))
   for banned in (b'SA29 A1',b'SA29 B host-readback',b'KB app bridge',b'portrait real-event adapter installed'):
    assert banned not in b
@@ -31,7 +33,7 @@ with zipfile.ZipFile(ARCHIVE) as z:
   signed[arch]=signature(b,subtype);slices[arch]=b
  fat=z.read('FVIndependent-'+MODE+'.dylib');assert fat_slices(fat)==slices
  toolchain=z.read('toolchain.txt').decode()
-package='com.yanchu.fv196';version='0.1.30'
+package='com.yanchu.fv196';version='0.1.31'
 out=R/(package+'_'+version+'_iphoneos-arm64e.deb')
 control=f'''Package: {package}
 Name: fv196
@@ -64,6 +66,6 @@ with tempfile.TemporaryDirectory() as td:
  listing=subprocess.check_output(['dpkg-deb','-c',str(candidate)],text=True)
  assert all('root/root' in line for line in listing.splitlines())
  out.write_bytes(candidate.read_bytes())
-evidence={'commit':COMMIT,'ci':status,'package':package,'name':'fv196','description':'增加fv16:9比例','version':version,'deb':{'path':str(out),'bytes':out.stat().st_size,'sha256':sha(out.read_bytes())},'slices':signed,'verified_manifest_entries':len(rows),'filter_bundles':['com.apple.springboard','com.apple.Preferences'],'toolchain':toolchain,'device_validation':False,'confirmed_keyboard_avoidance_fix':False,'logical_canvas_portrait':[414,736],'logical_canvas_landscape':[736,414],'native_keyboard_reference_changed':False}
+evidence={'commit':COMMIT,'ci':status,'package':package,'name':'fv196','description':'增加fv16:9比例','version':version,'deb':{'path':str(out),'bytes':out.stat().st_size,'sha256':sha(out.read_bytes())},'slices':signed,'verified_manifest_entries':len(rows),'filter_bundles':['com.apple.springboard','com.apple.Preferences'],'toolchain':toolchain,'device_validation':False,'confirmed_keyboard_avoidance_fix':False,'logical_canvas_portrait':[414,736],'logical_canvas_landscape':[736,414],'scene_display_reference_changed':True,'global_screen_or_physical_resolution_changed':False,'diagnostics_default':False}
 (R/'ci/fv196-delivery-evidence.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(evidence['deb'],ensure_ascii=False));print('PASS exact source Apple artifact, all 20 manifests, signed original arm64/arm64e slices, exact payload/filter/control. Device behavior not verified.')

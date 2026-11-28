@@ -29,6 +29,7 @@ static double fvKGPClippedHeight(id layer,id window,id space,Rect surface,unsign
  return -1;
 }
 static void fvKGPReport(id work,const char *phase){
+ if(!fvDiagnosticsOn())return;
  if(!fvGGet(work,"report"))return;
  id layer=fvGGet(work,"layer"),host=fvGGet(work,"host"),item=fvGGet(work,"item"),scene=fvGGet(work,"scene");
  id parent=SEND(layer,"superview"),window=SEND(item,"window"),layerWindow=SEND(layer,"window");
@@ -83,7 +84,7 @@ static void fvKGPFrame(id layer,SEL cmd,Rect frame){
  ((void(*)(id,SEL,Rect))fvKGPOriginalFrame)(layer,cmd,frame);
  if(!fvGMain()||fvKDIsWriting()||objc_getAssociatedObject(layer,&fvKGPPending))return;
 #ifndef FV_KEYBOARD_DOCK_EXPERIMENT
- if(!fvKGPBudget)return;
+ if(!fvDiagnosticsOn()||!fvKGPBudget)return;
 #endif
  id host=layer;
  for(unsigned i=0;i<3&&host;i++)host=SEND(host,"superview");
@@ -98,9 +99,9 @@ static void fvKGPFrame(id layer,SEL cmd,Rect frame){
  if(!mountToken)return;
  fvGPut(work,"mountToken",mountToken);
 #endif
- if(fvKGPBudget)fvGPut(work,"report",SEND(objc_getClass("NSNumber"),"numberWithInt:",1));
+ if(fvDiagnosticsOn()&&fvKGPBudget)fvGPut(work,"report",SEND(objc_getClass("NSNumber"),"numberWithInt:",1));
  objc_setAssociatedObject(layer,&fvKGPPending,work,0); /* cleared before retained task is released */
- if(fvKGPBudget)fvKGPBudget--;
+ if(fvDiagnosticsOn()&&fvKGPBudget)fvKGPBudget--;
  fvKGPReport(work,"attached");
  dispatch_after_f(dispatch_time(0,80000000LL),&_dispatch_main_q,SEND(work,"retain"),fvKGPSample);
  fvKDQueue(work);

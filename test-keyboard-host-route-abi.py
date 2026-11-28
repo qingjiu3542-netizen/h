@@ -95,6 +95,9 @@ static id fvKHObject(id self,const char *key){(void)self;(void)key;assert(isMain
 typedef struct {unsigned previous;} FVKHScope;
 static void fvKHClose(FVKHScope *s){fvKHDepth=s->previous;}
 static IMP fvKHRemoteChangedOriginal,fvKHDidHandleImp[5];
+static int diagnosticsEnabled=1;static unsigned diagnosticReads;
+static int fvDiagnosticsOn(void){diagnosticReads++;return diagnosticsEnabled;}
+static int fvKHRecordsOn(void){return fvDiagnosticsOn();}
 static void fvKHRecord(unsigned kind,id self,id context,Rect plain,Rect iav,int a,int b,int notify,id state,id views,id place){
  (void)plain;(void)iav;(void)views;(void)place;assert(kind==5||kind==6);
  assert(self==expectedSelf&&state==expectedInfo&&a==expectedA&&b==expectedB&&notify==-1);
@@ -120,7 +123,16 @@ int main(void){
  }
  isMain=1;unsigned before=calls,logged=records;fvKHRemoteChangedOriginal=(IMP)nestedRemote;
  assert(fvKHRemoteChanged(expectedSelf,expectedCmd,expectedInfo,expectedA,expectedB)==answer);
- assert(calls==before+2&&records==logged+1&&fvKHDepth==0);return 0;
+ assert(calls==before+2&&records==logged+1&&fvKHDepth==0);
+ diagnosticsEnabled=0;before=calls;logged=records;unsigned gated=diagnosticReads;
+ assert(fvKHRemoteChanged(expectedSelf,expectedCmd,expectedInfo,expectedA,expectedB)==answer);
+ assert(calls==before+1&&records==logged&&diagnosticReads==gated+1&&fvKHDepth==0);
+ before=calls;gated=diagnosticReads;
+ assert(fvKHDidHandleBody(0,expectedSelf,expectedCmd,expectedInfo,expectedA,expectedB)==answer);
+ assert(calls==before+1&&records==logged&&diagnosticReads==gated+1&&fvKHDepth==0);
+ fvKHRemoteChangedOriginal=(IMP)nestedRemote;before=calls;gated=diagnosticReads;
+ assert(fvKHRemoteChanged(expectedSelf,expectedCmd,expectedInfo,expectedA,expectedB)==answer);
+ assert(calls==before+2&&records==logged&&diagnosticReads==gated+2&&fvKHDepth==0);return 0;
 }
 '''
 run_c(wrappers,'actual bool handlers: 32 forwards, true/false returns, worker no-getter and nested-route preservation')

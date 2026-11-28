@@ -15,6 +15,9 @@ typedef struct{double x,y;} Point;typedef struct{double width,height;} Size;type
 typedef struct{unsigned previous;} FVKHScope;
 static _Thread_local unsigned fvKHDepth;
 static IMP fvKHIAVHeightOriginal;
+static int diagnosticsEnabled=1;static unsigned diagnosticReads;
+static int fvDiagnosticsOn(void){diagnosticReads++;return diagnosticsEnabled;}
+static int fvKHRecordsOn(void){return fvDiagnosticsOn();}
 static int calls,records;static id expectedSelf=(id)1,expectedScene=(id)2;static SEL expectedCmd=(SEL)3;
 static FVKHBool expectedDestination,expectedRelevant,expectedNotify;
 static double expectedHeight;
