@@ -1,4 +1,8 @@
 // Experimental floatingView aspect extension. No original executable bytes changed.
+/* The shipping layout-only mode must never enable keyboard experiments. */
+#if defined(FV_LAYOUT_ONLY) && (defined(FV_KEYBOARD_AVOIDANCE) || defined(FV_KEYBOARD_GEOMETRY_PROBE) || defined(FV_KEYBOARD_DOCK_EXPERIMENT) || defined(FV_KEYBOARD_APP_AVOIDANCE_BRIDGE) || defined(FV_KEYBOARD_HOST_ROUTE_PROBE) || defined(FV_SCENE_SAFEAREA_EXPERIMENT))
+#error FV_LAYOUT_ONLY forbids keyboard hooks and input geometry experiments
+#endif
 typedef void *id; typedef void *SEL; typedef void *Class; typedef void *Method; typedef id (*IMP)(id,SEL,...);
 typedef unsigned long U; typedef signed char BOOL;
 typedef struct {double x,y;} Point; typedef struct {double width,height;} Size; typedef struct {Point origin;Size size;} Rect; typedef struct {double a,b,c,d,tx,ty;} Transform;
@@ -169,7 +173,7 @@ static char rootGuard,childCache;
 static id moduleInfo(void){
  FVImageInfo info={0};dladdr((const void*)moduleInfo,&info);
  id executable=SEND(SEND(objc_getClass("NSBundle"),"mainBundle"),"executablePath");
- return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.33\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
+ return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.34\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
 }
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
 static id fvSAReadPref(id self,SEL cmd,id sp){
@@ -189,9 +193,9 @@ static id specifiers(id self,SEL cmd){
  id cached=objc_getAssociatedObject(self,&childCache);if(cached)return cached;
  id a=SEND(objc_getClass("NSMutableArray"),"array");Class ps=objc_getClass("PSSpecifier");
  id group=SEND(ps,"groupSpecifierWithName:",str("窗口比例"));
- SEND(group,"setProperty:forKey:",str("fv196：16:9 固定逻辑画布 414×736，横向 736×414；原生比例不变。切换后关闭并重新打开小窗。"),str("footerText"));SEND(a,"addObject:",group);
+ SEND(group,"setProperty:forKey:",str("fv196：固定逻辑画布 414×764，横向 764×414；仅改布局和当前 Scene 显示参考，不附加键盘高度、缩放、抬高或避让。原生比例不变。切换后关闭并重新打开小窗。"),str("footerText"));SEND(a,"addObject:",group);
  id x=SEND(ps,"preferenceSpecifierNamed:target:set:get:detail:cell:edit:",str("窗口比例"),self,S("fvAspectWrite:specifier:"),S("fvAspectRead:"),objc_getClass("PSListItemsController"),(long)2,(id)0);
- id ns[]={str("原生大小"),str("16:9")};id vs[]={SEND(objc_getClass("NSNumber"),"numberWithInt:",0),SEND(objc_getClass("NSNumber"),"numberWithInt:",1)};
+ id ns[]={str("原生大小"),str("414×764")};id vs[]={SEND(objc_getClass("NSNumber"),"numberWithInt:",0),SEND(objc_getClass("NSNumber"),"numberWithInt:",1)};
  id names=SEND(objc_getClass("NSArray"),"arrayWithObjects:count:",ns,2);
  id values=SEND(objc_getClass("NSArray"),"arrayWithObjects:count:",vs,2);
  SEND(x,"setValues:titles:",values,names);
@@ -230,7 +234,7 @@ static void fvDiagnosticWrite(id self,SEL cmd,id value,id sp){
  id p=prefs(),boxed=SEND(objc_getClass("NSNumber"),"numberWithBool:",on);
  SEND(p,"setObject:forKey:",boxed,str("diagnostics"));
  SEND(p,"synchronize");SEND(p,"release");fvDiagnosticPost();
- if(on)trace("fv196 0.1.33 diagnostic recording started; per-Scene reference candidate");
+ if(on)trace("fv196 0.1.34 diagnostic recording started; per-Scene reference candidate");
 }
 static id readPref(id self,SEL cmd,id sp){id p=prefs();id v=SEND(p,"objectForKey:",str("ratio"));if(!v)v=SEND(objc_getClass("NSNumber"),"numberWithInt:",0);SEND(v,"retain");SEND(p,"release");return SEND(v,"autorelease");}
 static void writePref(id self,SEL cmd,id value,id sp){
@@ -368,7 +372,10 @@ __attribute__((constructor)) static void start(void){
  rawTrace("FPDIAG1 initializer: first-presentation diagnostic; geometry/settings hooks disabled; keyboard migration disabled");
 #else
  rawTrace("FVAspect8 constructor reached (before Foundation)");
- rawTrace("FV196 fixedCanvas=414x736 landscapeCanvas=736x414 nativeRatioUnchanged=1");
+ rawTrace("FV196 fixedCanvas=414x764 landscapeCanvas=764x414 nativeRatioUnchanged=1");
+#ifdef FV_LAYOUT_ONLY
+ rawTrace("FV196 layoutOnly=1 keyboardHooks=0 keyboardOffsets=0 ratioEntryAboveEnable=1");
+#endif
  _dyld_register_func_for_add_image(imageAdded);
 #endif
  dispatch_async_f(&_dispatch_main_q,0,startOnMain);

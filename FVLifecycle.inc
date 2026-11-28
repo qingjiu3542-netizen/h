@@ -2,7 +2,9 @@
  * Pending geometry passes must never reapply the ratio after teardown starts.
  */
 static IMP fvGHostWillSuperview,fvGItemWillSuperview;
+#ifdef FV_KEYBOARD_AVOIDANCE
 static IMP fvKAItemWillMoveWindow;
+#endif
 static IMP fvGHostWillWindow,fvGItemWillWindow;
 static void fvGRestoreScene(id h){fvGRestore(h,2);}
 static void fvGRestoreRetry(void *context){
@@ -58,10 +60,12 @@ static void fvGHostWindowHook(id self,SEL cmd){
  if(SEND(self,"window"))fvFMRequestMount(self,ivar(self,"hostingView"));
 #endif
 }
+#ifdef FV_KEYBOARD_AVOIDANCE
 static void fvKAItemWillWindowHook(id self,SEL cmd,id destination){
  if(SEND(self,"window")!=destination)fvKADetach(self);
  if(fvKAItemWillMoveWindow)((void(*)(id,SEL,id))fvKAItemWillMoveWindow)(self,cmd,destination);
 }
+#endif
 static void fvGItemWindowHook(id self,SEL cmd){
  fvGLifecycle(self,SEND(self,"window"),1);
  if(fvGItemWillWindow)((void(*)(id,SEL))fvGItemWillWindow)(self,cmd);

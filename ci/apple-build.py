@@ -15,6 +15,7 @@ for test in ('test-first-mount','test-first-presentation','test-restore','test-k
 run('python3',R/'test-host-corners.py')
 run('python3',R/'test-keyboard-inner-native.py')
 run('python3',R/'test-main-ratio-order.py')
+run('python3',R/'test-layout-only.py')
 run('python3',R/'test-host-corners.py')
 run('python3',R/'test-display-reference.py')
 run('python3',R/'test-diagnostics-gate.py')
@@ -37,10 +38,11 @@ run('python3',R/'test-fullscreen-safety.py')
 for test in ('test-keyboard-host-route-abi.py','test-keyboard-host-route-correlation.py','test-keyboard-host-route-iav.py','test-host-route-log.py','test-scene-safearea.py','test-scene-safearea-field.py','test-scene-safearea-policy.py'):
  run('python3',R/test)
 summary=[]
-for mode in ('baseline','probe','first-mount','keyboard-experiment','keyboard-geometry-probe','keyboard-dock-experiment','portrait-avoidance-experiment','keyboard-app-avoidance','host-route-probe','host-safearea-experiment'):
+for mode in ('layout-only','baseline','probe','first-mount','keyboard-experiment','keyboard-geometry-probe','keyboard-dock-experiment','portrait-avoidance-experiment','keyboard-app-avoidance','host-route-probe','host-safearea-experiment'):
  for arch in ('arm64','arm64e'):
   out=B/(mode+'-'+arch+'.dylib')
-  flags={'probe':['-DFV_FIRST_PRESENTATION_PROBE=1'],
+  flags={'layout-only':['-fexceptions','-DFV_LAYOUT_ONLY=1','-DFV_FIRST_MOUNT_MODE=1','-DFV_COMPLETE_MODE=1'],
+         'probe':['-DFV_FIRST_PRESENTATION_PROBE=1'],
          'first-mount':['-DFV_DIRECT_ENTRY=1','-DFV_FIRST_MOUNT_MODE=1'],
          'keyboard-experiment':['-DFV_FIRST_MOUNT_MODE=1','-DFV_COMPLETE_MODE=1','-DFV_KEYBOARD_AVOIDANCE=1'],
          'keyboard-geometry-probe':['-DFV_FIRST_MOUNT_MODE=1','-DFV_COMPLETE_MODE=1','-DFV_KEYBOARD_GEOMETRY_PROBE=1'],

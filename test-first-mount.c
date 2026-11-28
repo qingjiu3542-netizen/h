@@ -26,14 +26,14 @@ int main(void){
   assert(fvRatioSceneSize(landscape?932:430,landscape?430:932,o,&w,&h));
   double visibleW=landscape?h:w;
   double visibleH=landscape?w:h;
-  assert(visibleW==414 && visibleH==736);
-  assert(__builtin_fabs(visibleH/visibleW-16.0/9.0)<1e-12);
+  assert(visibleW==414 && visibleH==764);
+  assert(__builtin_fabs(visibleH/visibleW-764.0/414.0)<1e-12);
  }
  for(int nw=320;nw<=1024;nw+=32){
   assert(fvRatioSceneSize(nw,nw*2.0,1,&w,&h));
-  assert(w==414&&h==736);
+  assert(w==414&&h==764);
   assert(fvRatioSceneSize(nw*2.0,nw,3,&w,&h));
-  assert(w==736&&h==414);
+  assert(w==764&&h==414);
  }
  assert(!fvRatioSceneSize(NAN,932,1,&w,&h));
  assert(!fvRatioSceneSize(430,INFINITY,1,&w,&h));
@@ -51,12 +51,12 @@ int main(void){
   double x=0,y=0,w2=0,h2=0;
   assert(fvRatioSceneBottomAligned(17,23,932,430,3,&x,&y,&w2,&h2));
   assert(fabs(x-17)<1e-12&&fabs(y-39)<1e-12);
-  assert(w2==736&&h2==414);
+  assert(w2==764&&h2==414);
  }
  assert(!fvRatioSceneBottomAligned(0,0,430,932,0,0,0,0,0));
  assert(!fvRatioSceneBottomAligned(0,0,0,932,1,0,0,0,0));
  for(long o=1;o<=4;o++){
-  double sw=o>=3?736:414,sh=o>=3?414:736,hostW=319.5,hostH=hostW*16.0/9.0;
+  double sw=o>=3?764:414,sh=o>=3?414:764,hostW=319.5,hostH=hostW*764.0/414.0;
   double scale=hostW/(o>=3?sh:sw),ra,rb,rc,rd;
   ra=o==1?scale:(o==2?-scale:0);rb=o==3?scale:(o==4?-scale:0);rc=-rb;rd=ra;
   assert(fvRatioPresentationMatches(hostW,hostH,hostW,hostH,sw,sh,

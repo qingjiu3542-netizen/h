@@ -198,7 +198,7 @@ static BOOL fvGSceneFrame(id h,id scene,id expectedSettings,id cached,Rect frame
  accepted=SEND(scene,"settings");
 #ifdef FV_DISPLAY_REFERENCE_MODE
  if(!fvDRAccepted(state,accepted)||!fvDREqual(fvDRGet(cached),display))goto done;
- if(changed)trace("fv196 display reference accepted: per-Scene bounds/reference=414x736 in display axes; client propagation unverified");
+ if(changed)trace("fv196 display reference accepted: per-Scene bounds/reference=414x764 in display axes; client propagation unverified");
 #endif
  result=fvGHas(accepted,"frame")&&fvGSameRect(rect(accepted,"frame"),frame)&&
   fvGSameRect(rect(cached,"frame"),frame)&&
@@ -398,7 +398,7 @@ static void fvGApply(id h){
  double baseWidth=landscape?targetScene.size.height:targetScene.size.width;
  double displayWidth=pb.size.width;
  FVVirtualGeometry vg={0};
- if(!fvGComputeVirtual(baseWidth,displayWidth,9.0/16.0,&vg))goto retry;
+ if(!fvGComputeVirtual(baseWidth,displayWidth,414.0/764.0,&vg))goto retry;
  double displayHeight=vg.hostSize.height;
  double scale=vg.visualScale;
  if(!fvGNumber(scale)||scale<=0||!fvGNumber(displayHeight)){fvGDecision(10,"ratio 0.1.4: display geometry rejected");goto retry;}
@@ -560,11 +560,13 @@ static BOOL fvGCanHook(Class c){
 #include "FVLifecycle.inc"
 #include "FVKeyboardHostRouteProbe.inc"
 #include "FVSceneSafeArea.inc"
+#ifdef FV_KEYBOARD_AVOIDANCE
 static void fvKAItemWindowHook(id self,SEL cmd){
  fvGItemWindowHook(self,cmd);
  if(SEND(self,"window")){fvKAObserveItem(self);fvKARefresh();}
  else fvKADetach(self);
 }
+#endif
 static void install(void *unused){
  (void)unused;
  if(fvGInstalled)return;
@@ -604,7 +606,13 @@ static void install(void *unused){
  if(kwi&&fvFMEncoding(method_getTypeEncoding(kwi)))fvGHook(fvGItemClass,"willMoveToWindow:",(IMP)fvKAItemWillWindowHook,&fvKAItemWillMoveWindow);
 #endif
  Method iw=class_getInstanceMethod(fvGItemClass,S("didMoveToWindow"));
- if(iw)fvGHook(fvGItemClass,"didMoveToWindow",(IMP)fvKAItemWindowHook,&fvGItemWillWindow);
+ if(iw){
+#ifdef FV_KEYBOARD_AVOIDANCE
+  fvGHook(fvGItemClass,"didMoveToWindow",(IMP)fvKAItemWindowHook,&fvGItemWillWindow);
+#else
+  fvGHook(fvGItemClass,"didMoveToWindow",(IMP)fvGItemWindowHook,&fvGItemWillWindow);
+#endif
+ }
 #ifdef FV_COMPLETE_MODE
  fvFMInstall(fvGHostClass);
 #endif

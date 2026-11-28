@@ -115,7 +115,7 @@ static void reset(int landscape){
 int main(void){unsigned cases=0;
  for(int landscape=0;landscape<2;landscape++){
   reset(landscape);Rect r=fvDRTarget(original.bounds);assert(r.origin.x==3&&r.origin.y==5);
-  assert(r.size.width==(landscape?736:414)&&r.size.height==(landscape?414:736));
+  assert(r.size.width==(landscape?764:414)&&r.size.height==(landscape?414:764));
   id w=fvDRPrepare(&state,&settings,&cached);assert(w&&copies==1&&fvDRValid(w,&original));
   assert(fvGGet(&state,"displayOriginal")==&original&&fvGGet(&state,"displayCacheOriginal")==&original);
   assert(fvDRPrepare(&state,&settings,&cached)==w&&copies==1);

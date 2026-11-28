@@ -43,7 +43,7 @@ static BOOL fvDRPhysical(id a,id b){
 static Rect fvDRTarget(Rect r){
  /* Display axes, unlike Scene axes, keep their own orientation. */
  BOOL landscape=r.size.width>r.size.height;
- r.size=(Size){landscape?736:414,landscape?414:736};return r;
+ r.size=(Size){landscape?764:414,landscape?414:764};return r;
 }
 static BOOL fvDRValid(id display,id original){
  Rect b,r,ob,orr;

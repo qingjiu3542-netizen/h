@@ -3,7 +3,7 @@
  * referenced scene, cache and baseline while calling out to scene APIs. */
 #ifndef FV_FIRST_MOUNT_CORE_H
 #define FV_FIRST_MOUNT_CORE_H
-/* Fixed 16:9 logical canvas: 414x736 portrait, 736x414 landscape.
+/* Fixed logical canvas: 414x764 portrait, 764x414 landscape (not 16:9).
  * Native dimensions validate the source orientation only. Presentation size
  * and the original native-frame restore snapshot remain independent. */
 static inline int fvRatioSceneSize(double width,double height,long orientation,
@@ -12,8 +12,8 @@ static inline int fvRatioSceneSize(double width,double height,long orientation,
     !__builtin_isfinite(width)||!__builtin_isfinite(height)||width<=0||height<=0)return 0;
  int landscape=orientation==3||orientation==4;
  if((landscape&&width<height)||(!landscape&&height<width))return 0;
- *outWidth=landscape?736.0:414.0;
- *outHeight=landscape?414.0:736.0;
+ *outWidth=landscape?764.0:414.0;
+ *outHeight=landscape?414.0:764.0;
  return 1;
 }
 static inline int fvRatioSceneBottomAligned(double x,double y,double nativeWidth,double nativeHeight,
@@ -37,7 +37,7 @@ static int fvRatioPresentationMatches(double parentWidth,double parentHeight,
     !__builtin_isfinite(centerY)||!__builtin_isfinite(a)||!__builtin_isfinite(b)||
     !__builtin_isfinite(c)||!__builtin_isfinite(d)||!__builtin_isfinite(targetSceneWidth)||
     !__builtin_isfinite(targetSceneHeight)||parentWidth<=0||targetSceneWidth<=0||targetSceneHeight<=0)return 0;
- double height=parentWidth*16.0/9.0;
+ double height=parentWidth*(orientation>=3?targetSceneWidth/targetSceneHeight:targetSceneHeight/targetSceneWidth);
  double scale=parentWidth/(orientation>=3?targetSceneHeight:targetSceneWidth);
  double ea=orientation==1?scale:(orientation==2?-scale:0);
  double eb=orientation==3?scale:(orientation==4?-scale:0);
