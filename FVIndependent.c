@@ -169,7 +169,7 @@ static char rootGuard,childCache;
 static id moduleInfo(void){
  FVImageInfo info={0};dladdr((const void*)moduleInfo,&info);
  id executable=SEND(SEND(objc_getClass("NSBundle"),"mainBundle"),"executablePath");
- return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.32\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
+ return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.33\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
 }
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
 static id fvSAReadPref(id self,SEL cmd,id sp){
@@ -230,22 +230,25 @@ static void fvDiagnosticWrite(id self,SEL cmd,id value,id sp){
  id p=prefs(),boxed=SEND(objc_getClass("NSNumber"),"numberWithBool:",on);
  SEND(p,"setObject:forKey:",boxed,str("diagnostics"));
  SEND(p,"synchronize");SEND(p,"release");fvDiagnosticPost();
- if(on)trace("fv196 0.1.32 diagnostic recording started; per-Scene reference candidate");
+ if(on)trace("fv196 0.1.33 diagnostic recording started; per-Scene reference candidate");
 }
 static id readPref(id self,SEL cmd,id sp){id p=prefs();id v=SEND(p,"objectForKey:",str("ratio"));if(!v)v=SEND(objc_getClass("NSNumber"),"numberWithInt:",0);SEND(v,"retain");SEND(p,"release");return SEND(v,"autorelease");}
 static void writePref(id self,SEL cmd,id value,id sp){
  id p=prefs();SEND(p,"setObject:forKey:",value,str("ratio"));SEND(p,"synchronize");SEND(p,"release");trace("ratio preference saved");
 }
 static BOOL same(id a,const char *b){return ((BOOL(*)(id,SEL,id))objc_msgSend)(a,S("isEqualToString:"),str(b));}
+static U fvRatioMainInsertIndex(U count,U enableAt,U fallbackAt){return enableAt<count?enableAt:fallbackAt;}
 static id mergedSpecs(id self,id original){
  if(!original){trace("RootListController returned nil; leaving cache untouched");return original;}
- U count=(U)SEND(original,"count"),at=count;
+ U count=(U)SEND(original,"count"),at=count,enableAt=count;
  for(U i=0;i<count;i++){
   id x=SEND(original,"objectAtIndex:",i);
   if(same(SEND(x,"propertyForKey:",str("id")),"FVAspectMainEntry"))return original;
   id detail=SEND(x,"propertyForKey:",str("detail"));
+  if(same(SEND(x,"name"),"启用"))enableAt=i;
   if(same(SEND(x,"name"),"浮窗设置")||(detail&&detail==objc_getClass("_TtC17floatingViewPrefs14FloatingViewVC")))at=i+1;
  }
+ at=fvRatioMainInsertIndex(count,enableAt,at);
  id a=SEND(original,"mutableCopy");
  id x=SEND(objc_getClass("PSSpecifier"),"preferenceSpecifierNamed:target:set:get:detail:cell:edit:",str("窗口比例"),self,(SEL)0,(SEL)0,ratioController,(long)1,(id)0);
   SEND(x,"setProperty:forKey:",str("FVAspectMainEntry"),str("id"));

@@ -14,6 +14,7 @@ for test in ('test-first-mount','test-first-presentation','test-restore','test-k
  run(exe)
 run('python3',R/'test-host-corners.py')
 run('python3',R/'test-keyboard-inner-native.py')
+run('python3',R/'test-main-ratio-order.py')
 run('python3',R/'test-host-corners.py')
 run('python3',R/'test-display-reference.py')
 run('python3',R/'test-diagnostics-gate.py')
