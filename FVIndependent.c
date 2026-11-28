@@ -169,7 +169,7 @@ static char rootGuard,childCache;
 static id moduleInfo(void){
  FVImageInfo info={0};dladdr((const void*)moduleInfo,&info);
  id executable=SEND(SEND(objc_getClass("NSBundle"),"mainBundle"),"executablePath");
- return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.31\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
+ return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.32\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
 }
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
 static id fvSAReadPref(id self,SEL cmd,id sp){
@@ -230,7 +230,7 @@ static void fvDiagnosticWrite(id self,SEL cmd,id value,id sp){
  id p=prefs(),boxed=SEND(objc_getClass("NSNumber"),"numberWithBool:",on);
  SEND(p,"setObject:forKey:",boxed,str("diagnostics"));
  SEND(p,"synchronize");SEND(p,"release");fvDiagnosticPost();
- if(on)trace("fv196 0.1.31 diagnostic recording started; per-Scene reference candidate");
+ if(on)trace("fv196 0.1.32 diagnostic recording started; per-Scene reference candidate");
 }
 static id readPref(id self,SEL cmd,id sp){id p=prefs();id v=SEND(p,"objectForKey:",str("ratio"));if(!v)v=SEND(objc_getClass("NSNumber"),"numberWithInt:",0);SEND(v,"retain");SEND(p,"release");return SEND(v,"autorelease");}
 static void writePref(id self,SEL cmd,id value,id sp){

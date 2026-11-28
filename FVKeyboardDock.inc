@@ -145,6 +145,14 @@ static void fvKDDock(id work){
  if(mode!=FVKAOriginalModeInner)fvKDClearHostTicket(host);
 #endif
  if(mode==FVKAOriginalModeUnknown)return;
+ /* 0.1.32: the per-Scene display reference already drives native input
+  * avoidance. Do not add the old full-canvas docking lift on top of the
+  * original inner-keyboard layout. Restore only our previous owned writes
+  * above, then leave the original transform, center and bounds untouched.
+  * The separate outer-keyboard path below is deliberately unchanged. */
+ if(mode==FVKAOriginalModeInner){
+  fvKDReport("KB dock inner: legacy lift disabled; original geometry retained");return;
+ }
  if(mode==FVKAOriginalModeOuter){
   Class owner=objc_getClass("_TtC12floatingView16FVKeyboardWindow");
   if(!fvGKind(window,owner)||ivar(window,"keyboardView")!=parent){

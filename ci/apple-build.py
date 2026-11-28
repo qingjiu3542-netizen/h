@@ -13,6 +13,7 @@ for test in ('test-first-mount','test-first-presentation','test-restore','test-k
  run('xcrun','clang','-std=c11','-Wall','-Wextra','-Werror',R/(test+'.c'),'-o',exe)
  run(exe)
 run('python3',R/'test-host-corners.py')
+run('python3',R/'test-keyboard-inner-native.py')
 run('python3',R/'test-host-corners.py')
 run('python3',R/'test-display-reference.py')
 run('python3',R/'test-diagnostics-gate.py')
