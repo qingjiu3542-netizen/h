@@ -35,7 +35,9 @@ static int prefs=1;
 static id lastSelf;
 static SEL lastCmd;
 static Size originalSize,nestedResult;
+#ifndef __APPLE__
 static int pthread_main_np(void){return pthread_equal(pthread_self(),mainThread);}
+#endif
 static int fvN169Ready(void){ownerReads++;return ready;}
 static id sendMock(id,const char *,...);
 #define SEND sendMock
