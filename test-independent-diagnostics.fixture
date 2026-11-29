@@ -12,6 +12,13 @@
 #include <string.h>
 #include <math.h>
 #include <pthread.h>
+/* Model fortified stdio macros on non-Darwin hosts too. */
+#ifndef snprintf
+static int fixtureFormat(char *dst,size_t cap,const char *fmt,...){
+ va_list ap;va_start(ap,fmt);int n=vsnprintf(dst,cap,fmt,ap);va_end(ap);return n;
+}
+#define snprintf(dst, ...) fixtureFormat(dst,__VA_ARGS__)
+#endif
 typedef void *id;
 typedef const char *SEL;
 typedef void *Class;

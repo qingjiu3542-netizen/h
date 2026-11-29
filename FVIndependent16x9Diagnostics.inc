@@ -5,7 +5,7 @@
 #ifndef FV_INDEPENDENT_16X9_DIAGNOSTICS_INCLUDED
 #define FV_INDEPENDENT_16X9_DIAGNOSTICS_INCLUDED 1
 extern int getpid(void);
-extern int snprintf(char *,U,const char *,...);
+extern int (snprintf)(char *,U,const char *,...);
 static volatile int fvI169DiagnosticPending;
 static int fvI169DiagnosticBusy;
 static unsigned fvI169DiagnosticSequence;
