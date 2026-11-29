@@ -62,6 +62,9 @@ static int fvI169Current(id host,id state,id scene,id cached,id child){
 #include "FVNativeAspectInput.inc"
 #include "FVNativeAspectRecovery.inc"
 static int fvI169WindowRatioSeen,fvI169InstallReason;
+extern int getpid(void);
+extern int snprintf(char *,U,const char *,...);
+static void fvI169DiagnosticStatus(int,const char *);
 static int fvI169ReadNativeItemRatio(id host){
  fvI169WindowRatioSeen=0;id item=fvI169Object(host,"superview");
  if(!item||strcmp(class_getName(object_getClass(item)),"_TtC12floatingView17FVAppDispatchItem")||
@@ -72,7 +75,7 @@ static int fvI169ReadNativeItemRatio(id host){
  fvI169WindowRatioSeen=fabs(small/large-9.0/16.0)<0.0001?1:-1;return fvI169WindowRatioSeen;
 }
 static void fvN169Publish(void){
- static int busy,last=-999;if(busy||!fvI169Main())return;
+ static int busy,last=-999;static const char *lastMessage;if(busy||!fvI169Main())return;
  int code;const char *message;
  if(fvI169Mode==0){code=0;message="当前启动为原生模式；切换16:9后须重启SpringBoard";}
  else if(fvN169InstallFailure==2){code=2;message="未应用：原版镜像UUID不匹配，安全检查拒绝写入";}
@@ -84,8 +87,11 @@ static void fvN169Publish(void){
  else if(fvN169RecoveryResult==-3){code=8;message="未补写：原版侧卡缓存不一致，保留原值";}
  else if(fvN169Installed){code=9;message="挂钩已安装，尚未捕获可安全修改的原版空容器";}
  else{code=10;message="等待原版类与挂钩安装完成";}
- if(code==last)return;busy=1;id p=prefs();
- if(p){SEND(p,"setObject:forKey:",str(message),str("runtime169Status036"));SEND(p,"synchronize");SEND(p,"release");last=code;}
+ if(code==last&&message==lastMessage)return;busy=1;
+ fvI169DiagnosticStatus(code,message);
+ char status[512];snprintf(status,sizeof(status),"SpringBoard pid=%d: %s",getpid(),message);
+ id p=prefs();
+ if(p){SEND(p,"setObject:forKey:",str(status),str("runtime169Status037"));SEND(p,"synchronize");SEND(p,"release");last=code;lastMessage=message;}
  busy=0;
 }
 
@@ -359,4 +365,5 @@ static void install(void *unused){
   "I169 independent mount adapter installed; keyboard reference getter unavailable, native reference retained");
  fvN169DiscoverExisting();
 }
+#include "FVIndependent16x9Diagnostics.inc"
 #endif

@@ -50,6 +50,9 @@ static void trace(const char *event){if(!fvDiagnosticsOn())return;rawTrace(event
 #endif
 }
 static id prefs(void){return SEND(SEND(objc_getClass("NSUserDefaults"),"alloc"),"initWithSuiteName:",str("com.minis.floatingview.aspect"));}
+#ifdef FV_INDEPENDENT_16X9
+static void fvI169DiagnosticRequest(void);
+#endif
 static id fvDiagnosticNotificationName;
 static int fvDiagnosticsObserverInstalled;
 static void fvDiagnosticRefresh(void){
@@ -59,7 +62,12 @@ static void fvDiagnosticRefresh(void){
  __atomic_store_n(&fvDiagnosticState,on?1:0,__ATOMIC_RELEASE);SEND(p,"release");
 }
 static void fvDiagnosticNotification(void *center,const void *observer,void *name,const void *object,void *userInfo){
- (void)center;(void)observer;(void)name;(void)object;(void)userInfo;fvDiagnosticRefresh();
+ (void)center;(void)observer;(void)name;(void)object;(void)userInfo;
+#ifdef FV_INDEPENDENT_16X9
+ fvI169DiagnosticRequest();
+#else
+ fvDiagnosticRefresh();
+#endif
 }
 static void fvDiagnosticObserve(void){
  if(!fvDiagnosticNotificationName)fvDiagnosticNotificationName=SEND(str("com.minis.floatingview.aspect.diagnostics.changed"),"retain");
@@ -69,6 +77,9 @@ static void fvDiagnosticObserve(void){
   fvDiagnosticsObserverInstalled=1;
  }
  fvDiagnosticRefresh();
+#ifdef FV_INDEPENDENT_16X9
+ if(fvDiagnosticsOn())fvI169DiagnosticRequest();
+#endif
 }
 static void fvDiagnosticPost(void){
  void *center=CFNotificationCenterGetDarwinNotifyCenter();
@@ -186,11 +197,11 @@ static char rootGuard,childCache;
 static id moduleInfo(void){
  FVImageInfo info={0};dladdr((const void*)moduleInfo,&info);
  id executable=SEND(SEND(objc_getClass("NSBundle"),"mainBundle"),"executablePath");
- id infoText=((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.36\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
+ id infoText=((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.37\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
 #ifdef FV_INDEPENDENT_16X9
- id p=prefs();SEND(p,"synchronize");id status=SEND(p,"objectForKey:",str("runtime169Status036"));
+ id p=prefs();SEND(p,"synchronize");id status=SEND(p,"objectForKey:",str("runtime169Status037"));
  if(!status)status=str("尚无本次版本的SpringBoard状态；选择比例后重启SpringBoard");
- id line=((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("\n运行状态：%@"),status);
+ id line=((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("\n运行状态（SpringBoard最近保存值，并非实时请求回执）：%@"),status);
  infoText=SEND(infoText,"stringByAppendingString:",line);SEND(p,"release");
 #endif
  return infoText;
@@ -214,7 +225,7 @@ static id specifiers(id self,SEL cmd){
  id a=SEND(objc_getClass("NSMutableArray"),"array");Class ps=objc_getClass("PSSpecifier");
  id group=SEND(ps,"groupSpecifierWithName:",str("窗口比例"));
 #ifdef FV_INDEPENDENT_16X9
- SEND(group,"setProperty:forKey:",str("独立16:9：在原版容器初始化后提供9:16比例，由原版创建窗口；应用保留原逻辑短边，414×764仅为局部键盘参考。不改共享显示配置，不接管窗口移动、缩放或键盘避让。仅支持核验过的原版1.6.0-6；设备效果待验证。旧模式偏好不迁移，切换后须重启SpringBoard生效。运行状态会显示比例输入与实际窗口边界读回结果。"),str("footerText"));SEND(a,"addObject:",group);
+ SEND(group,"setProperty:forKey:",str("独立16:9：在原版容器初始化后提供9:16比例，由原版创建窗口；应用保留原逻辑短边，414×764仅为局部键盘参考。不改共享显示配置，不接管窗口移动、缩放或键盘避让。仅支持核验过的原版1.6.0-6；设备效果待验证。旧模式偏好不迁移，切换后须重启SpringBoard生效。运行状态会显示比例输入与实际窗口边界读回结果。开启记录诊断后会请求补记当前状态；日志以role=SpringBoard区分宿主，设置页保存值不是实时回执。"),str("footerText"));SEND(a,"addObject:",group);
 #else
  SEND(group,"setProperty:forKey:",str("fv196：固定逻辑画布 414×764，横向 764×414；仅改布局和当前 Scene 显示参考，不附加键盘高度、缩放、抬高或避让。原生比例不变。切换后关闭并重新打开小窗。"),str("footerText"));SEND(a,"addObject:",group);
 #endif
@@ -263,7 +274,10 @@ static void fvDiagnosticWrite(id self,SEL cmd,id value,id sp){
  id p=prefs(),boxed=SEND(objc_getClass("NSNumber"),"numberWithBool:",on);
  SEND(p,"setObject:forKey:",boxed,str("diagnostics"));
  SEND(p,"synchronize");SEND(p,"release");fvDiagnosticPost();
- if(on)trace("fv196 0.1.36 diagnostic recording started; per-Scene reference candidate");
+#ifdef FV_INDEPENDENT_16X9
+ fvI169DiagnosticRequest();
+#endif
+ if(on)trace("fv196 0.1.37 diagnostic recording started; current-state replay requested, not a ratio-fix claim");
 }
 static id readPref(id self,SEL cmd,id sp){id p=prefs();id v=SEND(p,"objectForKey:",str(FV_MODE_PREF));if(!v)v=SEND(objc_getClass("NSNumber"),"numberWithInt:",0);SEND(v,"retain");SEND(p,"release");return SEND(v,"autorelease");}
 static void writePref(id self,SEL cmd,id value,id sp){

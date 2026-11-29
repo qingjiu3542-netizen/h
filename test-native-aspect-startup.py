@@ -54,7 +54,7 @@ assert '#elif defined(FV_INDEPENDENT_16X9)\n install(0);' in main
 assert '#ifdef FV_INDEPENDENT_16X9\n if(fvN169ImageHeaderTrusted(header))dispatch_async_f(&_dispatch_main_q,0,install);' in main
 assert source.index('fvI169ReadNativeItemRatio(host)!=1')<source.index('setrect(copy,"setFrame:",target);')
 assert 'fvN169DiscoverExisting();' in source and 'fvN169RecoveryInstall();' in source
-assert 'runtime169Status036' in main and 'runtime169Status036' in source
+assert 'runtime169Status037' in main and 'runtime169Status037' in source
 assert 'Swift' in recovery and '*current=0' in recovery
 for banned in ('setBounds:','setTransform:','setFrame:','layoutSubviews','onResizeEvent:','UIKeyboardWill'):
  assert banned not in recovery,banned

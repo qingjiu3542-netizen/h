@@ -1,0 +1,387 @@
+/* Independent host adapter. No production decisions are implemented here.
+ * objc_msgSend's two fixed ABI getter signatures use correctly typed functions
+ * through a void(void) function pointer, never incompatible-call UB. No memcpy
+ * macro and no Darwin pthread_main_np redefinition. All unexpected selectors
+ * (including setters/install/recover) abort rather than silently succeeding.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdarg.h>
+#include <string.h>
+#include <math.h>
+#include <pthread.h>
+typedef void *id;
+typedef const char *SEL;
+typedef void *Class;
+typedef unsigned long U;
+typedef signed char BOOL;
+typedef struct { double x,y; } Point;
+typedef struct { double width,height; } Size;
+typedef struct { Point origin; Size size; } Rect;
+typedef struct Object {
+ Class cls;
+ id *children;
+ U count;
+ Rect bounds;
+ double ratio,width,height;
+ int trusted,ratioOK,offsetOK,cacheOK,empty,proof,baseline,abi;
+} Object;
+static Object objects[9000], savedObjects[9000];
+static id edges[20000], savedEdges[20000];
+static unsigned used, edgeUsed;
+static Object genericClass,dispatchClass,itemClass,hostClass,processClass,appClass;
+static Object processObject,appObject,prefObject,boolObject,cachedObject,windowsObject;
+static const char *role,*cachedText;
+static int classPresent,hostPresent,itemPresent,prefsAvailable,prefMode,prefDiagnostics;
+static int foundation,treeReads,getterReads,prefsReads,prefSync,prefRelease,copyRefs;
+static int traceCount,queueCalls,refreshObserved,integerObserved,forbiddenCalls;
+static int checks,cases,reenterSnapshot,reenterRequest,refreshOrder;
+static unsigned treePeakIndex;
+static char logs[512][1024];
+static pthread_t mainThread;
+static int fvDiagnosticState;
+static int fvI169Mode=-1,fvI169Installed,fvN169Installed,fvN169RecoveryInstalled;
+static int fvN169InstallFailure,fvI169InstallReason,fvN169RecoveryResult;
+static int fvI169WindowRatioSeen,fvI169ReferenceInstalled,fvI169Attempts;
+static unsigned fvN169RecoveryAccepted;
+static char fvN169ProofKey;
+static void *_dispatch_main_q;
+static void (*queued)(void *);
+static void *queuedContext;
+static void fvI169DiagnosticRequest(void);
+static void fvI169DiagnosticSnapshot(void);
+#define CHECK(x) do { checks++;if(!(x)){fprintf(stderr,"FAIL case=%d line=%d: %s\n",cases,__LINE__,#x);exit(1);} } while(0)
+static void forbidden(const char *what){forbiddenCalls++;fprintf(stderr,"UNEXPECTED mutation/API: %s\n",what);abort();}
+#ifndef __APPLE__
+int pthread_main_np(void){return pthread_equal(pthread_self(),mainThread);}
+#endif
+static long integerGetter(id object,SEL selector,id key){
+ foundation++;CHECK(object==&prefObject);CHECK(!strcmp(selector,"integerForKey:"));
+ CHECK(!strcmp((const char *)key,"aspect16x9"));integerObserved++;
+ if(refreshOrder)CHECK(refreshObserved>0);return prefMode;
+}
+static BOOL boolGetter(id object,SEL selector){
+ foundation++;CHECK(object==&boolObject);CHECK(!strcmp(selector,"boolValue"));
+ refreshObserved++;return (BOOL)prefDiagnostics;
+}
+static void (*objc_msgSend)(void);
+#define S(x) (x)
+static id str(const char *text){foundation++;return (id)text;}
+static id prefs(void){
+ foundation++;prefsReads++;objc_msgSend=(void (*)(void))integerGetter;
+ return prefsAvailable?&prefObject:0;
+}
+static Class objc_getClass(const char *name){
+ foundation++;
+ if(!strcmp(name,"NSProcessInfo"))return &processClass;
+ if(!strcmp(name,"UIApplication")){treeReads++;return &appClass;}
+ if(!strcmp(name,"_TtC12floatingView17FVAppDispatchView"))return classPresent?&dispatchClass:0;
+ if(!strcmp(name,"_TtC12floatingView24FVAppDispatchHostingView"))return hostPresent?&hostClass:0;
+ if(!strcmp(name,"_TtC12floatingView17FVAppDispatchItem"))return itemPresent?&itemClass:0;
+ forbidden(name);return 0;
+}
+static Class object_getClass(id object){getterReads++;return ((Object *)object)->cls;}
+static id fvI169Object(id object,const char *selector){
+ foundation++;
+ if(object==&processClass&&!strcmp(selector,"processInfo"))return &processObject;
+ if(object==&processObject&&!strcmp(selector,"processName"))return (id)role;
+ if(object==&appClass&&!strcmp(selector,"sharedApplication")){treeReads++;return &appObject;}
+ forbidden(selector);return 0;
+}
+static int cachedIsString=1;
+static int fvI169String(id object){foundation++;return object==&cachedObject&&cachedIsString;}
+static int fvI169EqualString(id a,id b){foundation++;return a&&b&&!strcmp(a,b);}
+static id sendMock(id object,const char *selector,...){
+ foundation++;if(!object)return 0;
+ va_list ap;va_start(ap,selector);id result=0;
+ if(!strcmp(selector,"synchronize")){CHECK(object==&prefObject);prefSync++;}
+ else if(!strcmp(selector,"objectForKey:")){
+  CHECK(object==&prefObject);const char *key=va_arg(ap,id);
+  if(!strcmp(key,"diagnostics")){objc_msgSend=(void (*)(void))boolGetter;result=&boolObject;}
+  else if(!strcmp(key,"runtime169Status037"))result=cachedText?&cachedObject:0;
+  else forbidden(key);
+ }else if(!strcmp(selector,"UTF8String")){CHECK(object==&cachedObject&&cachedIsString);result=(id)cachedText;}
+ else if(!strcmp(selector,"windows")){CHECK(object==&appObject);treeReads++;result=&windowsObject;}
+ else if(!strcmp(selector,"subviews")){treeReads++;result=object;}
+ else if(!strcmp(selector,"copy")){copyRefs++;result=object;}
+ else if(!strcmp(selector,"release")){if(object==&prefObject)prefRelease++;else copyRefs--;}
+ else if(!strcmp(selector,"count"))result=(id)(uintptr_t)((Object *)object)->count;
+ else if(!strcmp(selector,"objectAtIndex:")){
+  U index=va_arg(ap,U);Object *o=object;CHECK(index<o->count);treePeakIndex=(unsigned)index;
+  result=o->children[index];
+ }else forbidden(selector);
+ va_end(ap);return result;
+}
+#define SEND sendMock
+static int fvN169ImageTrusted(Class cls){getterReads++;return cls&&((Object *)cls)->trusted;}
+static int fvN169Read(id view,double *out){getterReads++;Object *o=view;if(o->ratioOK)*out=o->ratio;return o->ratioOK;}
+static int fvN169Offset(id view,long *out){getterReads++;Object *o=view;if(o->offsetOK)*out=(long)offsetof(Object,ratio);return o->offsetOK;}
+static int fvN169ExtraOffset(id view,const char *key,long relative,long *out){
+ getterReads++;Object *o=view;CHECK(relative==8||relative==16);
+ if(!o->cacheOK)return 0;
+ if(!strcmp(key,"sideCardMinWidth"))*out=(long)offsetof(Object,width);
+ else if(!strcmp(key,"sideCardMinHeight"))*out=(long)offsetof(Object,height);
+ else forbidden(key);return 1;
+}
+static int fvN169KnownEmpty(id view){getterReads++;return ((Object *)view)->empty;}
+static int fvN169RecoveryBaseline(double ratio){getterReads++;(void)ratio;return used?objects[0].baseline:0;}
+static id objc_getAssociatedObject(id view,const void *key){getterReads++;CHECK(key==&fvN169ProofKey);return ((Object *)view)->proof?&boolObject:0;}
+static int fvI169ABI(id view,const char *selector,const char *encoding){
+ getterReads++;CHECK(!strcmp(selector,"bounds"));CHECK(!strcmp(encoding,"{CGRect={CGPoint=dd}{CGSize=dd}}@:"));return ((Object *)view)->abi;
+}
+static Rect rect(id view,const char *selector){getterReads++;CHECK(!strcmp(selector,"bounds"));return ((Object *)view)->bounds;}
+static void dispatch_async_f(void *queue,void *context,void (*callback)(void *)){
+ CHECK(queue==&_dispatch_main_q);CHECK(!queued);queueCalls++;queued=callback;queuedContext=context;
+}
+static void trace(const char *line){
+ CHECK(traceCount<512);snprintf(logs[traceCount++],sizeof(logs[0]),"%s",line);
+ if(reenterSnapshot){reenterSnapshot=0;fvI169DiagnosticSnapshot();}
+ if(reenterRequest){reenterRequest=0;fvI169DiagnosticRequest();}
+}
+#define FV_INDEPENDENT_16X9 1
+/* ACTUAL_PRODUCTION_DEFINITIONS */
+#include "FVIndependent16x9Diagnostics.inc"
+static void reset(void){
+ cases++;memset(objects,0,sizeof(objects));memset(edges,0,sizeof(edges));
+ memset(&windowsObject,0,sizeof(windowsObject));used=edgeUsed=0;
+ genericClass.trusted=dispatchClass.trusted=itemClass.trusted=hostClass.trusted=1;
+ classPresent=hostPresent=itemPresent=prefsAvailable=prefDiagnostics=1;
+ prefMode=1;role="SpringBoard";cachedText=0;cachedIsString=1;fvDiagnosticState=1;
+ fvI169Mode=-1;fvI169Installed=3;fvN169Installed=4;fvN169RecoveryInstalled=5;
+ fvN169InstallFailure=2;fvI169InstallReason=3;fvN169RecoveryResult=-3;
+ fvI169WindowRatioSeen=-1;fvI169ReferenceInstalled=6;fvI169Attempts=7;fvN169RecoveryAccepted=8;
+ fvI169DiagnosticPending=fvI169DiagnosticBusy=0;fvI169DiagnosticSequence=0;
+ foundation=treeReads=getterReads=prefsReads=prefSync=prefRelease=copyRefs=0;
+ traceCount=queueCalls=refreshObserved=integerObserved=forbiddenCalls=0;
+ reenterSnapshot=reenterRequest=refreshOrder=0;treePeakIndex=0;queued=0;queuedContext=0;
+ memset(logs,0,sizeof(logs));
+}
+static Object *node(Class cls){
+ CHECK(used<9000);Object *o=&objects[used++];o->cls=cls;
+ o->bounds=(Rect){{13,27},{900,1600}};o->ratio=9.0/16.0;
+ o->width=90;o->height=160;o->ratioOK=o->offsetOK=o->cacheOK=o->empty=o->baseline=o->abi=1;
+ return o;
+}
+static void children(Object *parent,U count){
+ CHECK(edgeUsed+count<20000);parent->children=edges+edgeUsed;parent->count=count;edgeUsed+=(unsigned)count;
+}
+static void window(Object *root){children(&windowsObject,1);windowsObject.children[0]=root;}
+static const char *line(const char *prefix){
+ for(int i=0;i<traceCount;i++)if(!strncmp(logs[i],prefix,strlen(prefix)))return logs[i];
+ fprintf(stderr,"Missing log %s\n",prefix);exit(1);
+}
+static long field(const char *text,const char *key){
+ const char *p=strstr(text,key);CHECK(p!=0);return strtol(p+strlen(key),0,10);
+}
+static void contains(const char *prefix,const char *text){CHECK(strstr(line(prefix),text)!=0);}
+static int nlines(const char *prefix){int result=0;for(int i=0;i<traceCount;i++)if(!strncmp(logs[i],prefix,strlen(prefix)))result++;return result;}
+static int protectedState[14];
+static void protect(void){
+ memcpy(savedObjects,objects,sizeof(objects));memcpy(savedEdges,edges,sizeof(edges));
+ int values[]={fvI169Mode,fvI169Installed,fvN169Installed,fvN169RecoveryInstalled,
+ fvN169InstallFailure,fvI169InstallReason,fvN169RecoveryResult,fvI169WindowRatioSeen,
+ fvI169ReferenceInstalled,fvI169Attempts,(int)fvN169RecoveryAccepted,prefMode,prefDiagnostics,prefsAvailable};
+ memcpy(protectedState,values,sizeof(values));
+}
+static void unchanged(void){
+ CHECK(!memcmp(savedObjects,objects,sizeof(objects)));CHECK(!memcmp(savedEdges,edges,sizeof(edges)));
+ int values[]={fvI169Mode,fvI169Installed,fvN169Installed,fvN169RecoveryInstalled,
+ fvN169InstallFailure,fvI169InstallReason,fvN169RecoveryResult,fvI169WindowRatioSeen,
+ fvI169ReferenceInstalled,fvI169Attempts,(int)fvN169RecoveryAccepted,prefMode,prefDiagnostics,prefsAvailable};
+ CHECK(!memcmp(protectedState,values,sizeof(values)));CHECK(forbiddenCalls==0);CHECK(copyRefs==0);
+}
+static void snapshot(void){protect();fvI169DiagnosticSnapshot();unchanged();}
+static void drain(void){
+ CHECK(queued!=0);void (*callback)(void *)=queued;void *context=queuedContext;queued=0;
+ protect();callback(context);unchanged();CHECK(fvI169DiagnosticPending==(queued!=0));
+}
+static void tree(unsigned visited,unsigned dispatches,unsigned items,unsigned samples,unsigned limited){
+ const char *t=line("I169 TREE ");CHECK(field(t,"visited=")==visited);
+ CHECK(field(t,"dispatches=")==dispatches);CHECK(field(t,"items=")==items);
+ CHECK(field(t,"samples=")==samples);CHECK(field(t,"limitReached=")==limited);
+ CHECK(fvI169DiagnosticBusy==0);
+}
+static void gates(void){
+ reset();fvDiagnosticState=0;node(&dispatchClass);snapshot();
+ fvI169DiagnosticStatus(7,"off");CHECK(traceCount==0);CHECK(prefsReads==0);
+ CHECK(foundation==0&&treeReads==0&&getterReads==0);CHECK(fvI169DiagnosticSequence==0);
+ reset();fvI169DiagnosticBusy=1;snapshot();CHECK(foundation==0&&traceCount==0);
+ reset();fvI169DiagnosticSequence=64;snapshot();CHECK(foundation==0&&traceCount==0);
+ reset();fvI169DiagnosticStatus(8,"observed-only");CHECK(traceCount==1);
+ contains("I169 STATUS ","latchedMode=-1");contains("I169 STATUS ","message=observed-only");
+ CHECK(prefsReads==0&&treeReads==0&&getterReads==0);
+ puts("PASS gates: OFF/busy/64cap; read-only status");
+}
+static void *workerSnapshot(void *unused){(void)unused;fvI169DiagnosticSnapshot();fvI169DiagnosticReplay(0);fvI169DiagnosticStatus(1,"worker");return 0;}
+static void *workerRequests(void *unused){(void)unused;for(int i=0;i<1000;i++)fvDiagnosticNotification(0,0,0,0,0);return 0;}
+static void threadsAndQueue(void){
+ reset();pthread_t worker;protect();int rc=pthread_create(&worker,0,workerSnapshot,0);
+ int joined=rc?rc:pthread_join(worker,0);CHECK(rc==0&&joined==0);unchanged();
+ CHECK(foundation==0&&treeReads==0&&getterReads==0&&traceCount==0&&prefsReads==0);
+ reset();fvDiagnosticState=0;prefDiagnostics=1;protect();
+ rc=pthread_create(&worker,0,workerRequests,0);joined=rc?rc:pthread_join(worker,0);
+ CHECK(rc==0&&joined==0);unchanged();CHECK(queueCalls==1&&fvI169DiagnosticPending==1);
+ CHECK(foundation==0&&traceCount==0);refreshOrder=1;drain();
+ CHECK(refreshObserved==1&&integerObserved==1&&fvDiagnosticState==1);CHECK(traceCount==4);
+ CHECK(prefSync==2&&prefRelease==2);CHECK(fvI169DiagnosticSequence==1);
+ /* ON->OFF while queued must consult latest persisted switch, not old state. */
+ reset();fvDiagnosticNotification(0,0,0,0,0);prefDiagnostics=0;drain();
+ CHECK(fvDiagnosticState==0&&traceCount==0&&integerObserved==0&&treeReads==0);
+ CHECK(prefsReads==1&&prefSync==1&&fvI169DiagnosticSequence==0);
+ /* OFF->ON->OFF->ON collapses to one replay, latest value wins. */
+ reset();fvDiagnosticState=0;
+ for(int i=0;i<20;i++){prefDiagnostics=i%2;fvDiagnosticNotification(0,0,0,0,0);}
+ CHECK(foundation==0&&queueCalls==1);drain();CHECK(fvI169DiagnosticSequence==1);
+ reset();prefsAvailable=0;fvDiagnosticNotification(0,0,0,0,0);drain();
+ CHECK(fvDiagnosticState==0&&traceCount==0&&treeReads==0);
+ puts("PASS actual Darwin callback: 1000 off-main requests coalesce; refresh-before-snapshot, latest switch, queued OFF cancellation");
+}
+static void rolesAndModes(void){
+ for(int mode=-1;mode<=1;mode++)for(int pref=0;pref<=1;pref++){
+  reset();fvI169Mode=mode;prefMode=pref;snapshot();
+  const char *h=line("I169 SNAPSHOT ");CHECK(field(h,"latchedMode=")==mode);
+  CHECK(field(h,"pref16x9=")==pref);CHECK(field(h,"installTerminal=")==3);
+  CHECK(field(h,"nativeFailure=")==2);CHECK(field(h,"recoveryResult=")==-3);
+  CHECK(traceCount==4);tree(0,0,0,0,0);
+ }
+ reset();role="Preferences";cachedText="SpringBoard pid=987: stored, possibly stale";
+ window(node(&dispatchClass));snapshot();CHECK(traceCount==3);
+ contains("I169 SNAPSHOT ","role=Preferences");contains("I169 CACHED_STATUS ","role=Preferences");
+ contains("I169 CACHED_STATUS ","persistedOnly=1 liveSpringBoardReply=0");
+ contains("I169 CACHED_STATUS ","pid=987: stored, possibly stale");
+ CHECK(treeReads==0&&getterReads==0);CHECK(nlines("I169 CLASSES ")==0&&nlines("I169 TREE ")==0);
+ reset();role="Preferences";cachedText="not a string object";cachedIsString=0;snapshot();
+ CHECK(traceCount==2&&nlines("I169 CACHED_STATUS ")==0&&treeReads==0);
+ reset();role="other-process";snapshot();CHECK(traceCount==2&&treeReads==0&&getterReads==0);
+ contains("I169 SNAPSHOT ","role=other");
+ reset();prefsAvailable=0;snapshot();contains("I169 SNAPSHOT ","pref16x9=-1");CHECK(prefSync==0&&prefRelease==0);
+ reset();classPresent=hostPresent=itemPresent=0;window(node(&genericClass));snapshot();
+ contains("I169 CLASSES ","dispatchPresent=0 dispatchImageTrusted=0 hostPresent=0");
+ contains("I169 CLASSES ","availabilityIsNotHookSuccess=1");
+ contains("I169 TREE ","absentFromTreeDoesNotProveSingletonAbsent=1");tree(1,0,0,0,0);
+ for(int i=0;i<traceCount;i++){
+  CHECK(strstr(logs[i],"not loaded")==0);CHECK(strstr(logs[i],"ratio success")==0);
+  CHECK(strstr(logs[i],"未加载")==0);CHECK(strstr(logs[i],"比例成功")==0);
+ }
+ CHECK(!strncmp(logs[0],"I169 SNAPSHOT ",14));
+ CHECK(!strncmp(logs[1],"I169 CLASSES ",13));
+ CHECK(!strncmp(logs[2],"I169 TREE ",10));
+ CHECK(!strncmp(logs[3],"I169 SNAPSHOT_END ",18));
+ puts("PASS roles/modes: all six mode/preference pairs, persisted-only Preferences, other role, missing prefs/classes, cautious framing");
+}
+static void boundaries(void){
+ /* Depth 32 is included (root=0); depth 33 is rejected before getters. */
+ for(int depth=31;depth<=33;depth++){
+  reset();Object *root=node(&genericClass),*p=root;
+  for(int i=0;i<depth;i++){children(p,1);Object *n=node(&genericClass);p->children[0]=n;p=n;}
+  window(root);snapshot();tree((unsigned)(depth<33?depth+1:33),0,0,0,(unsigned)(depth==33));
+ }
+ for(int count=127;count<=129;count++){
+  reset();children(&windowsObject,(U)count);
+  for(int i=0;i<count;i++)windowsObject.children[i]=node(&genericClass);
+  snapshot();tree(count<=128?(unsigned)count:0,0,0,0,(unsigned)(count>128));
+  CHECK(field(line("I169 TREE "),"windows=")==count);
+ }
+ for(int count=2047;count<=2049;count++){
+  reset();Object *root=node(&genericClass);children(root,(U)count);
+  for(int i=0;i<count;i++)root->children[i]=node(&genericClass);
+  window(root);snapshot();tree(count<=2048?(unsigned)count+1:1,0,0,0,(unsigned)(count>2048));
+ }
+ for(unsigned count=4095;count<=4097;count++){
+  reset();Object *root=node(&genericClass);children(root,3);unsigned left=count-4;
+  for(unsigned branch=0;branch<3;branch++){
+   Object *b=node(&genericClass);root->children[branch]=b;
+   unsigned n=left>1800?1800:left;children(b,n);left-=n;
+   for(unsigned j=0;j<n;j++)b->children[j]=node(&genericClass);
+  }
+  CHECK(used==count);window(root);snapshot();tree(count<4096?count:4096,0,0,0,count>=4096);
+ }
+ for(unsigned count=15;count<=17;count++){
+  reset();Object *root=node(&genericClass);children(root,count);
+  for(unsigned i=0;i<count;i++)root->children[i]=node(i%2?&itemClass:&dispatchClass);
+  window(root);snapshot();unsigned n=count<16?count:16;
+  /* Sample cap bounds emitted detail, not already-discovered sibling counts. */
+  tree(count+1,(count+1)/2,count/2,n,count>=16);
+  CHECK(nlines("I169 DISPATCH ")+nlines("I169 ITEM ")==(int)n);
+ }
+ reset();Object *root=node(&genericClass);children(root,1);root->children[0]=root;
+ window(root);snapshot();tree(33,0,0,0,1);
+ puts("PASS walk limits: depth31/32/33, windows127/128/129, children2047/2048/2049, nodes4095/4096/4097, samples15/16/17, cycle");
+}
+static void dispatchSamples(void){
+ for(int variant=0;variant<13;variant++){
+  reset();Object *o=node(&dispatchClass);window(o);
+  switch(variant){
+   case 1:o->height=0;break;
+   case 2:o->height=123;break;
+   case 3:o->ratioOK=0;break;
+   case 4:o->cacheOK=0;break;
+   case 5:o->width=NAN;break;
+   case 6:o->height=INFINITY;break;
+   case 7:o->width=0;break;
+   case 8:o->height=-1;break;
+   case 9:o->empty=0;o->proof=1;o->baseline=0;break;
+   case 10:o->offsetOK=0;break;
+   case 11:dispatchClass.trusted=0;break;
+   case 12:o->ratio=0.75;o->height=120;break;
+  }
+  snapshot();const char *d=line("I169 DISPATCH ");
+  int relation=(variant==1)?0:(variant==2)?-1:(variant>=3&&variant<=8)?-2:1;
+  CHECK(field(d,"cacheRelation=")==relation);CHECK(field(d,"ratioValid=")==o->ratioOK);
+  CHECK(field(d,"offsetValid=")==o->offsetOK);CHECK(field(d,"canonicalEmpty=")==o->empty);
+  CHECK(field(d,"proofPresent=")==o->proof);CHECK(field(d,"nativeBaseline=")==((variant==3)?0:o->baseline));
+  CHECK(field(d,"imageTrusted=")==dispatchClass.trusted);
+  if(o->ratioOK){const char *r=strstr(d," ratio=");CHECK(r!=0);CHECK(fabs(strtod(r+7,0)-o->ratio)<1e-8);}
+  if(o->offsetOK)CHECK(field(d,"runtimeOffset=")==(long)offsetof(Object,ratio));
+  contains("I169 DISPATCH ","readOnly=1");tree(1,1,0,1,0);
+ }
+ puts("PASS actual dispatch formatter: ratio/offset/canonical/proof/baseline/cache readable+unknown+unset+foreign+matches, untrusted input");
+}
+static void itemSamples(void){
+ for(int variant=0;variant<11;variant++){
+  reset();Object *o=node(&itemClass);window(o);
+  switch(variant){
+   case 1:o->bounds.size=(Size){1600,900};break;
+   case 2:o->bounds.size=(Size){414,896};break;
+   case 3:itemClass.trusted=0;break;
+   case 4:o->abi=0;break;
+   case 5:o->bounds.size.width=0;break;
+   case 6:o->bounds.size.height=-1;break;
+   case 7:o->bounds.origin.x=NAN;break;
+   case 8:o->bounds.size.height=INFINITY;break;
+   case 9:o->bounds.size.width=1000000;break;
+   case 10:o->bounds.size=(Size){900.01,1600};break;
+  }
+  snapshot();const char *i=line("I169 ITEM ");
+  CHECK(field(i,"boundsValid=")==((variant<=2||variant==10)?1:0));
+  CHECK(field(i,"matches16x9=")==((variant<=1||variant==10)?1:0));
+  contains("I169 ITEM ","noSceneAcceptanceOrKeyboardConsumptionClaim=1");tree(1,0,1,1,0);
+ }
+ puts("PASS Item sampler: portrait/landscape 16:9, foreign aspect, ABI/image failures, finite/positive/size validation");
+}
+static void repeatAndSequence(void){
+ reset();reenterSnapshot=1;snapshot();CHECK(fvI169DiagnosticSequence==1&&traceCount==4);
+ reset();reenterRequest=1;fvDiagnosticNotification(0,0,0,0,0);drain();
+ CHECK(queueCalls==2&&traceCount==4&&queued!=0);
+ prefDiagnostics=0;drain();CHECK(fvDiagnosticState==0&&traceCount==4&&queued==0);
+ CHECK(refreshObserved==2);
+ /* Full lifetime cap: subsequent requests still refresh switch, never tree/log. */
+ reset();for(int i=0;i<64;i++){
+  fvDiagnosticNotification(0,0,0,0,0);CHECK(queued!=0);drain();
+  CHECK(fvI169DiagnosticSequence==(unsigned)i+1);
+  CHECK(field(logs[i*4],"seq=")==i+1);CHECK(field(logs[i*4+3],"seq=")==i+1);
+ }
+ CHECK(traceCount==256);int trees=treeReads,reads=getterReads;
+ for(int i=0;i<20;i++){fvDiagnosticNotification(0,0,0,0,0);drain();}
+ CHECK(fvI169DiagnosticSequence==64&&traceCount==256);
+ CHECK(treeReads==trees&&getterReads==reads&&queueCalls==84&&refreshObserved==84);
+ puts("PASS duplicate/reentrant requests, busy recursion, sequences 1..64 and post-cap refresh-only");
+}
+int main(void){
+ mainThread=pthread_self();gates();threadsAndQueue();rolesAndModes();boundaries();
+ dispatchSamples();itemSamples();repeatAndSequence();
+ printf("PASS diagnostics: %d cases, %d assertions; immutable object/scene/view/ratio/prefs/mode state; no mutation APIs\n",cases,checks);
+ return 0;
+}
