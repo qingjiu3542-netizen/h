@@ -1,5 +1,9 @@
 // Experimental floatingView aspect extension. No original executable bytes changed.
-/* The shipping layout-only mode must never enable keyboard experiments. */
+/* New independent mode is compiled without the previous geometry backend. */
+#if defined(FV_INDEPENDENT_16X9) && (defined(FV_COMPLETE_MODE) || defined(FV_FIRST_MOUNT_MODE) || defined(FV_LAYOUT_ONLY) || defined(FV_KEYBOARD_AVOIDANCE) || defined(FV_KEYBOARD_GEOMETRY_PROBE) || defined(FV_KEYBOARD_DOCK_EXPERIMENT) || defined(FV_KEYBOARD_APP_AVOIDANCE_BRIDGE) || defined(FV_KEYBOARD_HOST_ROUTE_PROBE) || defined(FV_SCENE_SAFEAREA_EXPERIMENT))
+#error FV_INDEPENDENT_16X9 forbids the legacy window geometry and keyboard-offset backends
+#endif
+/* The old layout-only validation mode must not enable keyboard experiments. */
 #if defined(FV_LAYOUT_ONLY) && (defined(FV_KEYBOARD_AVOIDANCE) || defined(FV_KEYBOARD_GEOMETRY_PROBE) || defined(FV_KEYBOARD_DOCK_EXPERIMENT) || defined(FV_KEYBOARD_APP_AVOIDANCE_BRIDGE) || defined(FV_KEYBOARD_HOST_ROUTE_PROBE) || defined(FV_SCENE_SAFEAREA_EXPERIMENT))
 #error FV_LAYOUT_ONLY forbids keyboard hooks and input geometry experiments
 #endif
@@ -70,12 +74,21 @@ static void fvDiagnosticPost(void){
  void *center=CFNotificationCenterGetDarwinNotifyCenter();
  if(center&&fvDiagnosticNotificationName)CFNotificationCenterPostNotification(center,(void*)fvDiagnosticNotificationName,0,0,1);
 }
-static int enabled(void){id p=prefs();int n=((long(*)(id,SEL,id))objc_msgSend)(p,S("integerForKey:"),str("ratio"));SEND(p,"release");return n==1;}
+#ifdef FV_INDEPENDENT_16X9
+#define FV_MODE_PREF "aspect16x9"
+#else
+#define FV_MODE_PREF "ratio"
+#endif
+static int enabled(void){id p=prefs();int n=((long(*)(id,SEL,id))objc_msgSend)(p,S("integerForKey:"),str(FV_MODE_PREF));SEND(p,"release");return n==1;}
 static Rect rect(id o,const char*s){return ((Rect(*)(id,SEL))objc_msgSend)(o,S(s));}
 static Transform trans(id o){return ((Transform(*)(id,SEL))objc_msgSend)(o,S("transform"));}
 static void setrect(id o,const char*s,Rect r){((void(*)(id,SEL,Rect))objc_msgSend)(o,S(s),r);}
 static id ivar(id o,const char*n){void*v=class_getInstanceVariable(object_getClass(o),n);return v?object_getIvar(o,v):0;}
+#ifdef FV_INDEPENDENT_16X9
+#include "FVIndependent16x9.inc"
+#else
 #include "FVGeometry.inc"
+#endif
 #ifdef FV_FIRST_PRESENTATION_PROBE
 #include "FVFirstPresentation.inc"
 #endif
@@ -173,7 +186,7 @@ static char rootGuard,childCache;
 static id moduleInfo(void){
  FVImageInfo info={0};dladdr((const void*)moduleInfo,&info);
  id executable=SEND(SEND(objc_getClass("NSBundle"),"mainBundle"),"executablePath");
- return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.34\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
+ return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.35\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
 }
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
 static id fvSAReadPref(id self,SEL cmd,id sp){
@@ -193,14 +206,23 @@ static id specifiers(id self,SEL cmd){
  id cached=objc_getAssociatedObject(self,&childCache);if(cached)return cached;
  id a=SEND(objc_getClass("NSMutableArray"),"array");Class ps=objc_getClass("PSSpecifier");
  id group=SEND(ps,"groupSpecifierWithName:",str("窗口比例"));
+#ifdef FV_INDEPENDENT_16X9
+ SEND(group,"setProperty:forKey:",str("独立16:9：在原版容器初始化后提供9:16比例，由原版创建窗口；应用保留原逻辑短边，414×764仅为局部键盘参考。不改共享显示配置，不接管窗口移动、缩放或键盘避让。仅支持核验过的原版1.6.0-6；设备效果待验证。旧模式偏好不迁移，切换后须重启SpringBoard生效。"),str("footerText"));SEND(a,"addObject:",group);
+#else
  SEND(group,"setProperty:forKey:",str("fv196：固定逻辑画布 414×764，横向 764×414；仅改布局和当前 Scene 显示参考，不附加键盘高度、缩放、抬高或避让。原生比例不变。切换后关闭并重新打开小窗。"),str("footerText"));SEND(a,"addObject:",group);
+#endif
  id x=SEND(ps,"preferenceSpecifierNamed:target:set:get:detail:cell:edit:",str("窗口比例"),self,S("fvAspectWrite:specifier:"),S("fvAspectRead:"),objc_getClass("PSListItemsController"),(long)2,(id)0);
- id ns[]={str("原生大小"),str("414×764")};id vs[]={SEND(objc_getClass("NSNumber"),"numberWithInt:",0),SEND(objc_getClass("NSNumber"),"numberWithInt:",1)};
+#ifdef FV_INDEPENDENT_16X9
+ id ns[]={str("原生大小"),str("16:9（独立）")};
+#else
+ id ns[]={str("原生大小"),str("414×764")};
+#endif
+ id vs[]={SEND(objc_getClass("NSNumber"),"numberWithInt:",0),SEND(objc_getClass("NSNumber"),"numberWithInt:",1)};
  id names=SEND(objc_getClass("NSArray"),"arrayWithObjects:count:",ns,2);
  id values=SEND(objc_getClass("NSArray"),"arrayWithObjects:count:",vs,2);
  SEND(x,"setValues:titles:",values,names);
  SEND(x,"setProperty:forKey:",str("FVAspectRatio"),str("id"));
- SEND(x,"setProperty:forKey:",str("ratio"),str("key"));
+ SEND(x,"setProperty:forKey:",str(FV_MODE_PREF),str("key"));
  SEND(x,"setProperty:forKey:",str("com.minis.floatingview.aspect"),str("defaults"));
  SEND(x,"setProperty:forKey:",vs[0],str("default"));SEND(a,"addObject:",x);
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
@@ -234,11 +256,11 @@ static void fvDiagnosticWrite(id self,SEL cmd,id value,id sp){
  id p=prefs(),boxed=SEND(objc_getClass("NSNumber"),"numberWithBool:",on);
  SEND(p,"setObject:forKey:",boxed,str("diagnostics"));
  SEND(p,"synchronize");SEND(p,"release");fvDiagnosticPost();
- if(on)trace("fv196 0.1.34 diagnostic recording started; per-Scene reference candidate");
+ if(on)trace("fv196 0.1.35 diagnostic recording started; per-Scene reference candidate");
 }
-static id readPref(id self,SEL cmd,id sp){id p=prefs();id v=SEND(p,"objectForKey:",str("ratio"));if(!v)v=SEND(objc_getClass("NSNumber"),"numberWithInt:",0);SEND(v,"retain");SEND(p,"release");return SEND(v,"autorelease");}
+static id readPref(id self,SEL cmd,id sp){id p=prefs();id v=SEND(p,"objectForKey:",str(FV_MODE_PREF));if(!v)v=SEND(objc_getClass("NSNumber"),"numberWithInt:",0);SEND(v,"retain");SEND(p,"release");return SEND(v,"autorelease");}
 static void writePref(id self,SEL cmd,id value,id sp){
- id p=prefs();SEND(p,"setObject:forKey:",value,str("ratio"));SEND(p,"synchronize");SEND(p,"release");trace("ratio preference saved");
+ id p=prefs();SEND(p,"setObject:forKey:",value,str(FV_MODE_PREF));SEND(p,"synchronize");SEND(p,"release");trace("ratio preference saved");
 }
 static BOOL same(id a,const char *b){return ((BOOL(*)(id,SEL,id))objc_msgSend)(a,S("isEqualToString:"),str(b));}
 static U fvRatioMainInsertIndex(U count,U enableAt,U fallbackAt){return enableAt<count?enableAt:fallbackAt;}
@@ -355,6 +377,8 @@ static void startOnMain(void *unused){
 #endif
 #ifdef FV_FIRST_PRESENTATION_PROBE
  fvFPInstall(0);
+#elif defined(FV_INDEPENDENT_16X9)
+ dispatch_async_f(&_dispatch_main_q,0,install);
 #elif defined(FV_FIRST_MOUNT_MODE)
  dispatch_async_f(&_dispatch_main_q,0,install);
 #else
@@ -372,7 +396,11 @@ __attribute__((constructor)) static void start(void){
  rawTrace("FPDIAG1 initializer: first-presentation diagnostic; geometry/settings hooks disabled; keyboard migration disabled");
 #else
  rawTrace("FVAspect8 constructor reached (before Foundation)");
+#ifdef FV_INDEPENDENT_16X9
+ rawTrace("FV196 independent16x9=1 appAspect=16/9 keyboardReference=414x764 sceneDisplayWrites=0 viewGeometryWrites=0");
+#else
  rawTrace("FV196 fixedCanvas=414x764 landscapeCanvas=764x414 nativeRatioUnchanged=1");
+#endif
 #ifdef FV_LAYOUT_ONLY
  rawTrace("FV196 layoutOnly=1 keyboardHooks=0 keyboardOffsets=0 ratioEntryAboveEnable=1");
 #endif

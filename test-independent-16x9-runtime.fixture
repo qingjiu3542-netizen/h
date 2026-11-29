@@ -1,0 +1,294 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <stdarg.h>
+#include <string.h>
+#include <math.h>
+#include <pthread.h>
+#include "FVIndependent16x9Core.h"
+typedef struct { double width,height; } Size;
+typedef struct { double x,y; } Point;
+typedef struct { Point origin; Size size; } Rect;
+typedef unsigned long U;
+typedef struct Object Object;
+typedef Object *id;
+typedef const char *SEL;
+typedef void (*IMP)(void);
+struct Object {
+ id state,busy,scene,cached,child,settings,window,parent,screen,token,source;
+ Rect frame,original,written,cacheOriginal,cacheWritten;
+ long orientation;
+ int refs,isString;
+};
+static Object host,state,scene,cached,child,live,window,parent,screen,keyboard;
+static Object source,other,hosts,copyObject,number,foreignWindow;
+static Object secondHost,secondState,secondChild,secondScene,secondCached,secondLive;
+static id fvI169Hosts,activeKeyboard;
+static char fvI169StateKey,fvI169BusyKey;
+static IMP fvI169ReferenceOriginal;
+static pthread_t mainThread;
+static int checks,originalCalls,ownerReads,prefsReads,diagnosticReads,traces;
+static int ready=1,diagnostics=1,hostCount=1,acceptUpdate=1,updateABI=1,copyOK=1;
+static int setABI=1,frameABI=1,updates,cacheWrites,copyWrites;
+static int epochDuringOwner,epochDuringTrace,modeDuringOwner,originalReenter,ownerReenter;
+static int prefs=1;
+static id lastSelf;
+static SEL lastCmd;
+static Size originalSize,nestedResult;
+static int pthread_main_np(void){return pthread_equal(pthread_self(),mainThread);}
+static int fvN169Ready(void){ownerReads++;return ready;}
+static id sendMock(id,const char *,...);
+#define SEND sendMock
+static id objc_getAssociatedObject(id object,const void *key){
+ ownerReads++;return !object?0:key==&fvI169StateKey?object->state:object->busy;
+}
+static void objc_setAssociatedObject(id object,const void *key,id value,U policy){
+ (void)policy;if(key==&fvI169StateKey)object->state=value;else object->busy=value;
+}
+static id ivar(id object,const char *key){
+ ownerReads++;if(!object)return 0;
+ if(!strcmp(key,"appScene"))return object->scene;
+ if(!strcmp(key,"appSetting"))return object->cached;
+ if(!strcmp(key,"hostingView"))return object->child;
+ fprintf(stderr,"unexpected ivar %s\n",key);abort();
+}
+static int fvI169ABI(id object,const char *name,const char *encoding){
+ (void)encoding;if(!object)return 0;
+ if(!strcmp(name,"updateSettings:withTransitionContext:completion:"))return updateABI;
+ if(!strcmp(name,"setFrame:"))return setABI;
+ if(!strcmp(name,"frame"))return frameABI;
+ return 1;
+}
+static Rect rect(id object,const char *selector){(void)selector;return object->frame;}
+static void setrect(id object,const char *selector,Rect value){
+ (void)selector;object->frame=value;if(object==&cached)cacheWrites++;else copyWrites++;
+}
+static id fvI169Object(id object,const char *key){
+ ownerReads++;if(!object)return 0;
+ if(!strcmp(key,"settings"))return object->settings;
+ if(!strcmp(key,"screen"))return object->screen;
+ if(!strcmp(key,"window"))return object->window;
+ if(!strcmp(key,"superview"))return object->parent;
+ if(!strcmp(key,"identityToken"))return object->token;
+ if(!strcmp(key,"stringRepresentation"))return object->source;
+ if(!strcmp(key,"sourceSceneIdentityString"))return object->source;
+ if(!strcmp(key,"mutableCopy")){
+  if(!copyOK)return 0;copyObject=*object;copyObject.refs=1;return &copyObject;
+ }
+ fprintf(stderr,"unexpected object selector %s\n",key);abort();
+}
+static long fvI169Orientation(id object){return object?object->orientation:0;}
+static id fvI169Get(id object,const char *key){
+ if(!strcmp(key,"orientation")){number.orientation=object->orientation;return &number;}
+ abort();
+}
+static Rect fvI169Unbox(id object,const char *key){
+ if(!strcmp(key,"original"))return object->original;
+ if(!strcmp(key,"written"))return object->written;
+ if(!strcmp(key,"cacheOriginal"))return object->cacheOriginal;
+ if(!strcmp(key,"cacheWritten"))return object->cacheWritten;
+ abort();
+}
+static int fvI169Identical(id object,const char *key,id value){
+ if(!strcmp(key,"scene"))return value&&object->scene==value;
+ if(!strcmp(key,"cached"))return value&&object->cached==value;
+ if(!strcmp(key,"child"))return value&&object->child==value;
+ if(!strcmp(key,"window"))return value&&object->window==value;
+ if(!strcmp(key,"parent"))return value&&object->parent==value;
+ abort();
+}
+static int fvI169String(id object){return object&&object->isString;}
+static int fvI169EqualString(id a,id b){return fvI169String(a)&&fvI169String(b)&&a==b;}
+static id fvI169ActiveKeyboard(id object);
+static id fvI169KeyboardState(void){ownerReads++;return &keyboard;}
+static int fvDiagnosticsOn(void){diagnosticReads++;return diagnostics;}
+static void trace(const char *message);
+/* ACTUAL_PRODUCTION_DEFINITIONS */
+static id fvI169ActiveKeyboard(id object){
+ ownerReads++;if(object!=&screen)return 0;
+ if(epochDuringOwner){epochDuringOwner=0;fvI169Epoch++;}
+ if(modeDuringOwner){modeDuringOwner=0;fvI169Mode=0;}
+ if(ownerReenter){ownerReenter=0;nestedResult=fvI169ReferenceHook(&other,"nested-owner");}
+ return activeKeyboard;
+}
+static char lastTrace[224];
+static void trace(const char *message){
+ snprintf(lastTrace,sizeof(lastTrace),"%s",message);
+ traces++;if(epochDuringTrace){epochDuringTrace=0;fvI169Epoch++;}
+}
+static id sendMock(id object,const char *selector,...){
+ if(!object)return 0;
+ if(!strcmp(selector,"retain")){object->refs++;return object;}
+ if(!strcmp(selector,"release")){object->refs--;return 0;}
+ if(!strcmp(selector,"allObjects"))return object;
+ if(!strcmp(selector,"copy")){object->refs++;return object;}
+ if(!strcmp(selector,"count"))return (id)(uintptr_t)hostCount;
+ if(!strcmp(selector,"longValue"))return (id)(intptr_t)object->orientation;
+ va_list args;va_start(args,selector);id result=0;
+ if(!strcmp(selector,"objectAtIndex:")){U index=va_arg(args,U);result=index?&secondHost:&host;}
+ else if(!strcmp(selector,"updateSettings:withTransitionContext:completion:")){
+  id update=va_arg(args,id);(void)va_arg(args,id);(void)va_arg(args,id);
+  updates++;if(acceptUpdate)live.frame=update->frame;
+ }else{fprintf(stderr,"unexpected SEND %s\n",selector);abort();}
+ va_end(args);return result;
+}
+static Size originalMock(id self,SEL cmd){
+ originalCalls++;lastSelf=self;lastCmd=cmd;
+ if(originalReenter){originalReenter=0;nestedResult=fvI169ReferenceHook(&other,"nested-original");}
+ return originalSize;
+}
+#define CHECK(expr) do { checks++;if(!(expr)){fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#expr);exit(1);} } while(0)
+static int equalSize(Size a,Size b){
+ return (a.width==b.width||(isnan(a.width)&&isnan(b.width)))&&
+ (a.height==b.height||(isnan(a.height)&&isnan(b.height)));
+}
+static Rect rectangle(double w,double h){return (Rect){{13,27},{w,h}};}
+static void reset(void){
+ Object *objects[]={&host,&state,&scene,&cached,&child,&live,&window,&parent,&screen,
+ &keyboard,&source,&other,&hosts,&copyObject,&number,&foreignWindow};
+ for(U i=0;i<sizeof(objects)/sizeof(objects[0]);i++)memset(objects[i],0,sizeof(Object));
+ host.state=&state;host.scene=&scene;host.cached=&cached;host.child=&child;
+ host.window=&window;host.parent=&parent;child.parent=&host;window.screen=&screen;
+ foreignWindow.screen=&screen;scene.settings=&live;scene.token=&source;
+ keyboard.source=&source;source.isString=1;other.isString=1;
+ state.scene=&scene;state.cached=&cached;state.child=&child;
+ state.window=&window;state.parent=&parent;
+ state.original=state.cacheOriginal=rectangle(414,896);
+ state.written=state.cacheWritten=rectangle(414,736);
+ live.frame=cached.frame=state.written;state.orientation=live.orientation=1;
+ secondHost=host;secondState=state;secondChild=child;
+ secondScene=scene;secondCached=cached;secondLive=live;
+ secondHost.state=&secondState;secondHost.scene=&secondScene;
+ secondHost.cached=&secondCached;secondHost.child=&secondChild;
+ secondState.scene=&secondScene;secondState.cached=&secondCached;secondState.child=&secondChild;
+ secondChild.parent=&secondHost;secondScene.settings=&secondLive;
+ fvI169Hosts=&hosts;activeKeyboard=&window;
+ fvI169Mode=1;fvI169Epoch=17;fvI169ReferenceCalls=fvI169ReferenceApplied=0;
+ fvI169ReferenceBusy=0;fvI169ReferenceOriginal=(IMP)originalMock;
+ originalCalls=ownerReads=prefsReads=diagnosticReads=traces=0;
+ updates=cacheWrites=copyWrites=0;
+ ready=diagnostics=hostCount=acceptUpdate=updateABI=copyOK=setABI=frameABI=1;
+ epochDuringOwner=epochDuringTrace=modeDuringOwner=originalReenter=ownerReenter=0;
+ prefs=1;originalSize=(Size){1024,768};lastSelf=0;lastCmd=0;
+}
+static Size invoke(void){
+ int before=originalCalls;Size result=fvI169ReferenceHook(&window,"reference");
+ CHECK(originalCalls==before+1);CHECK(lastSelf==&window);CHECK(!strcmp(lastCmd,"reference"));
+ CHECK(fvI169ReferenceBusy==0);return result;
+}
+static void referenceTests(void){
+ CHECK(fvI169Mode==-1);CHECK(!fvI169Enabled());
+ for(long orientation=1;orientation<=4;orientation++){
+  reset();live.orientation=state.orientation=orientation;
+  Size result=invoke();CHECK(equalSize(result,orientation<3?(Size){414,764}:(Size){764,414}));
+  CHECK(fvI169ReferenceCalls==1);CHECK(fvI169ReferenceApplied==1);CHECK(traces==1);
+ }
+ for(int mode=-1;mode<=1;mode++)for(int pref=0;pref<=1;pref++){
+  reset();fvI169Mode=mode;prefs=pref;
+  CHECK(fvI169Enabled()==(mode==1));
+  Size result=invoke();CHECK(equalSize(result,mode==1?(Size){414,764}:originalSize));
+  CHECK(prefsReads==0);if(mode!=1)CHECK(ownerReads==0);
+ }
+ /* Each broken ownership condition must fall through the actual owner function. */
+ for(int variant=0;variant<18;variant++){
+  reset();
+  switch(variant){
+   case 0:fvI169Hosts=0;break;
+   case 1:ready=0;break;
+   case 2:activeKeyboard=&foreignWindow;break;
+   case 3:keyboard.source=&other;break;
+   case 4:host.state=0;break;
+   case 5:host.busy=&state;break;
+   case 6:host.window=&foreignWindow;break;
+   case 7:host.parent=0;break;
+   case 8:child.parent=&other;break;
+   case 9:window.screen=&other;break;
+   case 10:live.frame.size.height++;break;
+   case 11:cached.frame.size.height++;break;
+   case 12:state.scene=&other;break;
+   case 13:hostCount=2;break;
+   case 14:live.orientation=5;break;
+   case 15:hostCount=0;break;
+   case 16:window.screen=0;break;
+   case 17:source.isString=0;break;
+  }
+  CHECK(equalSize(invoke(),originalSize));CHECK(fvI169ReferenceApplied==0);
+ }
+ const double invalid[]={0,-1,INFINITY,-INFINITY,NAN};
+ for(U i=0;i<sizeof invalid/sizeof invalid[0];i++)for(int dimension=0;dimension<2;dimension++){
+  reset();if(dimension)originalSize.height=invalid[i];else originalSize.width=invalid[i];
+  CHECK(equalSize(invoke(),originalSize));CHECK(ownerReads==0);CHECK(diagnosticReads==0);
+ }
+ reset();originalSize=(Size){1e300,1e300};CHECK(equalSize(invoke(),(Size){414,764}));
+ reset();fvI169ReferenceBusy=1;
+ CHECK(equalSize(fvI169ReferenceHook(&window,"busy"),originalSize));
+ CHECK(originalCalls==1);CHECK(ownerReads==0);CHECK(prefsReads==0);CHECK(fvI169ReferenceBusy==1);
+ reset();ownerReenter=1;
+ CHECK(equalSize(fvI169ReferenceHook(&window,"outer"),(Size){414,764}));
+ CHECK(equalSize(nestedResult,originalSize));CHECK(originalCalls==2);
+ CHECK(fvI169ReferenceCalls==2);CHECK(fvI169ReferenceApplied==1);CHECK(fvI169ReferenceBusy==0);
+ reset();epochDuringOwner=1;CHECK(equalSize(invoke(),originalSize));CHECK(fvI169ReferenceApplied==0);
+ reset();modeDuringOwner=1;CHECK(equalSize(invoke(),originalSize));CHECK(fvI169Mode==0);
+ reset();epochDuringTrace=1;CHECK(equalSize(invoke(),originalSize));
+ /* A changed epoch cancels the prepared return and corrects its applied counter. */
+ CHECK(fvI169ReferenceApplied==0);CHECK(traces==2);CHECK(strstr(lastTrace,"I169 KB reference discarded:")!=0);
+ reset();diagnostics=0;CHECK(equalSize(invoke(),(Size){414,764}));CHECK(traces==0);
+ reset();diagnostics=0;keyboard.source=&other;CHECK(equalSize(invoke(),originalSize));CHECK(traces==0);
+ reset();for(int i=0;i<20;i++)CHECK(equalSize(invoke(),(Size){414,764}));
+ CHECK(traces==16);CHECK(fvI169ReferenceApplied==20);
+ reset();keyboard.source=&other;for(int i=0;i<10;i++)CHECK(equalSize(invoke(),originalSize));
+ CHECK(traces==8);
+ printf("PASS ReferenceHook: real owner, exact ownership, original forwarding, modes, sizes, busy/epoch, diagnostics\n");
+}
+static void *offMain(void *unused){
+ (void)unused;nestedResult=fvI169ReferenceHook(&window,"worker");return 0;
+}
+static void offMainTests(void){
+ for(int mode=-1;mode<=1;mode++){
+  reset();fvI169Mode=mode;pthread_t worker;
+  CHECK(pthread_create(&worker,0,offMain,0)==0);CHECK(pthread_join(worker,0)==0);
+  CHECK(equalSize(nestedResult,originalSize));CHECK(originalCalls==1);
+  CHECK(lastSelf==&window);CHECK(!strcmp(lastCmd,"worker"));
+  CHECK(ownerReads==0);CHECK(prefsReads==0);CHECK(diagnosticReads==0);CHECK(traces==0);
+  CHECK(fvI169ReferenceCalls==1);CHECK(fvI169ReferenceApplied==0);
+ }
+ printf("PASS off-main: actual pthread, original once, zero owner/preferences/diagnostic reads\n");
+}
+static void balanced(void){
+ CHECK(host.refs==0);CHECK(state.refs==0);CHECK(scene.refs==0);
+ CHECK(cached.refs==0);CHECK(child.refs==0);CHECK(live.refs==0);
+}
+static void restoreTests(void){
+ reset();acceptUpdate=0;Rect before=cached.frame;
+ fvI169Restore(&host);
+ CHECK(updates==1);CHECK(host.state==&state);CHECK(host.busy==0);
+ CHECK(fvI169Same(cached.frame,before));CHECK(cacheWrites==0);
+ CHECK(fvI169Same(live.frame,state.written));CHECK(fvI169Epoch==18);balanced();
+ /* A later accepted retry uses the retained baseline and restores the cache. */
+ acceptUpdate=1;fvI169Restore(&host);
+ CHECK(updates==2);CHECK(host.state==0);CHECK(host.busy==0);
+ CHECK(fvI169Same(live.frame,state.original));CHECK(fvI169Same(cached.frame,state.cacheOriginal));
+ CHECK(cacheWrites==1);balanced();
+ reset();live.frame=rectangle(511,777);before=live.frame;
+ fvI169Restore(&host);
+ CHECK(updates==0);CHECK(cacheWrites==0);CHECK(fvI169Same(live.frame,before));
+ CHECK(fvI169Same(cached.frame,state.cacheWritten));CHECK(host.state==0);balanced();
+ reset();live.frame=state.original;fvI169Restore(&host);
+ CHECK(updates==0);CHECK(cacheWrites==1);CHECK(host.state==0);
+ CHECK(fvI169Same(cached.frame,state.cacheOriginal));balanced();
+ reset();cached.frame=rectangle(500,700);before=cached.frame;fvI169Restore(&host);
+ CHECK(updates==1);CHECK(cacheWrites==0);CHECK(fvI169Same(cached.frame,before));
+ CHECK(fvI169Same(live.frame,state.original));CHECK(host.state==0);balanced();
+ for(int variant=0;variant<3;variant++){
+  reset();if(variant==0)updateABI=0;else if(variant==1)copyOK=0;else setABI=0;
+  fvI169Restore(&host);CHECK(updates==0);CHECK(host.state==&state);
+  CHECK(cacheWrites==0);CHECK(host.busy==0);balanced();
+ }
+ reset();host.busy=&state;fvI169Restore(&host);
+ CHECK(host.state==&state);CHECK(host.busy==&state);CHECK(updates==0);CHECK(fvI169Epoch==17);
+ printf("PASS Restore: unaccepted preserves state/cache, accepted retry restores baseline, foreign frames untouched\n");
+}
+int main(void){
+ mainThread=pthread_self();referenceTests();offMainTests();restoreTests();
+ printf("PASS independent 16x9 runtime: %d checks\n",checks);return 0;
+}

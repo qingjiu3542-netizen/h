@@ -13,28 +13,26 @@ module=ast.parse((R/'ci/package-safearea29.py').read_text())
 functions=[n for n in module.body if isinstance(n,ast.FunctionDef) and n.name in ('signature','fat_slices')]
 assert len(functions)==2
 exec(compile(ast.Module(body=functions,type_ignores=[]),'signature-verifiers','exec'),globals())
-MODE='layout-only';NAME='zzFVIndependentKeyboardRouteProbe'
+MODE='independent-16x9';NAME='zzFVIndependentKeyboardRouteProbe'
 with zipfile.ZipFile(ARCHIVE) as z:
  assert len(z.namelist())==len(set(z.namelist()))
  rows=json.loads(z.read('build-results.json'));manifest={(x['mode'],x['arch']):x['sha256'] for x in rows}
- assert len(rows)==len(manifest)==22
+ assert len(rows)==len(manifest)==24
  for row in rows:assert sha(z.read(row['mode']+'-'+row['arch']+'.dylib'))==row['sha256']
  slices={};signed={}
  for arch,subtype in ARCHES:
   b=z.read(MODE+'-'+arch+'.dylib');assert sha(b)==manifest[(MODE,arch)]
-  assert b'FV196 fixedCanvas=414x764 landscapeCanvas=764x414 nativeRatioUnchanged=1' in b
-  assert b'FV196 layoutOnly=1 keyboardHooks=0 keyboardOffsets=0 ratioEntryAboveEnable=1' in b
-  assert '启用'.encode() in b and b'FVAspectMainEntry' in b
-  assert b'fv196 display reference accepted: per-Scene' in b
-  assert all(k in b for k in (b'copyWithOverrideBounds:',b'referenceBounds',b'setDisplayConfiguration:'))
-  assert all(k in b for k in (b'setMaskedCorners:',b'setMasksToBounds:',b'setCornerRadius:'))
-  for banned in (b'SA29 A1',b'SA29 B host-readback',b'KB app bridge',b'portrait real-event adapter installed',b'KB dock',b'_UIKeyboardLayerHostView',b'_UIKeyboardArbiter',b'_UIRemoteKeyboards',b'UIKeyboardWillShowNotification',b'UIKeyboardWillChangeFrameNotification',b'FVIndependentKeyboard',b'setPeripheryInsets:',b'setSafeAreaInsets:'):
-   assert banned not in b
+  assert b'FV196 independent16x9=1 appAspect=16/9 keyboardReference=414x764 sceneDisplayWrites=0 viewGeometryWrites=0' in b
+  assert '启用'.encode() in b and b'FVAspectMainEntry' in b and b'aspect16x9' in b
+  assert all(k in b for k in (b'widthScale_withHeight',b'initWithFrame:',b'keyboardScreenReferenceSize',b'sourceSceneIdentityString'))
+  assert b'I169 native ratio input accepted=9/16' in b and b'I169 KB reference prepared' in b
+  for banned in (b'copyWithOverrideBounds:',b'setDisplayConfiguration:',b'setMaskedCorners:',b'setMasksToBounds:',b'setCornerRadius:',b'SA29 A1',b'KB app bridge',b'portrait real-event adapter installed',b'KB dock',b'_UIKeyboardLayerHostView',b'_UIKeyboardArbiter',b'UIKeyboardWillShowNotification',b'UIKeyboardWillChangeFrameNotification',b'FVIndependentKeyboard',b'setPeripheryInsets:',b'setSafeAreaInsets:'):
+   assert banned not in b,banned
   assert b'dynamically looked up' not in z.read(MODE+'-'+arch+'-imports.txt')
   signed[arch]=signature(b,subtype);slices[arch]=b
  fat=z.read('FVIndependent-'+MODE+'.dylib');assert fat_slices(fat)==slices
  toolchain=z.read('toolchain.txt').decode()
-package='com.yanchu.fv196';version='0.1.34'
+package='com.yanchu.fv196';version='0.1.35'
 out=R/(package+'_'+version+'_iphoneos-arm64e.deb')
 control=f'''Package: {package}
 Name: fv196
@@ -45,7 +43,7 @@ Section: Tweaks
 Depends: com.be-huge.floating-view (>= 1.6.0-6), firmware (>= 16.1)
 Conflicts: com.minis.floatingview.keyboard-host-route-test
 Replaces: com.minis.floatingview.keyboard-host-route-test
-Description: 增加fv414x764布局
+Description: 增加fv16:9比例
 '''
 with tempfile.TemporaryDirectory() as td:
  stage=Path(td)/'stage';lib=stage/'Library/MobileSubstrate/DynamicLibraries';deb=stage/'DEBIAN';lib.mkdir(parents=True);deb.mkdir()
@@ -62,11 +60,11 @@ with tempfile.TemporaryDirectory() as td:
  assert plistlib.loads(actual['Library/MobileSubstrate/DynamicLibraries/'+NAME+'.plist'])=={'Filter':{'Bundles':['com.apple.springboard','com.apple.Preferences']}}
  assert fat_slices(actual['Library/MobileSubstrate/DynamicLibraries/'+NAME+'.dylib'])==slices
  for arch,subtype in ARCHES:assert signature(slices[arch],subtype)==signed[arch]
- for field,value in [('Package',package),('Name','fv196'),('Version',version),('Description','增加fv414x764布局'),('Architecture','iphoneos-arm64e')]:
+ for field,value in [('Package',package),('Name','fv196'),('Version',version),('Description','增加fv16:9比例'),('Architecture','iphoneos-arm64e')]:
   assert subprocess.check_output(['dpkg-deb','-f',str(candidate),field],text=True).strip()==value
  listing=subprocess.check_output(['dpkg-deb','-c',str(candidate)],text=True)
  assert all('root/root' in line for line in listing.splitlines())
  out.write_bytes(candidate.read_bytes())
-evidence={'commit':COMMIT,'ci':status,'package':package,'name':'fv196','description':'增加fv414x764布局','version':version,'deb':{'path':str(out),'bytes':out.stat().st_size,'sha256':sha(out.read_bytes())},'slices':signed,'verified_manifest_entries':len(rows),'filter_bundles':['com.apple.springboard','com.apple.Preferences'],'toolchain':toolchain,'device_validation':False,'user_confirmed_avoidance_in_0_1_31':True,'keyboard_hooks_in_package':False,'additional_keyboard_offsets':False,'confirmed_keyboard_bottom_alignment':False,'window_ratio_above_enable_row':True,'logical_canvas_portrait':[414,764],'logical_canvas_landscape':[764,414],'scene_display_reference_changed':True,'global_screen_or_physical_resolution_changed':False,'diagnostics_default':False}
+evidence={'commit':COMMIT,'ci':status,'package':package,'name':'fv196','description':'增加fv16:9比例','version':version,'deb':{'path':str(out),'bytes':out.stat().st_size,'sha256':sha(out.read_bytes())},'slices':signed,'verified_manifest_entries':len(rows),'filter_bundles':['com.apple.springboard','com.apple.Preferences'],'toolchain':toolchain,'device_validation':False,'independent_16x9_native_input':True,'keyboard_reference_getter_candidate':True,'keyboard_reference_portrait':[414,764],'keyboard_reference_landscape':[764,414],'additional_keyboard_offsets':False,'view_geometry_hooks':False,'scene_display_reference_changed':False,'global_screen_or_physical_resolution_changed':False,'window_ratio_above_enable_row':True,'new_mode_preference':'aspect16x9','legacy_preference_migrated':False,'mode_change_requires_respring':True,'diagnostics_default':False,'confirmed_keyboard_reference_consumption':False}
 (R/'ci/fv196-delivery-evidence.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2)+'\n')
-print(json.dumps(evidence['deb'],ensure_ascii=False));print('PASS exact source Apple artifact, all 22 manifests, signed original arm64/arm64e slices, exact payload/filter/control. Device behavior not verified.')
+print(json.dumps(evidence['deb'],ensure_ascii=False));print('PASS exact source Apple artifact, all 24 manifests, signed original arm64/arm64e slices, exact payload/filter/control. Device behavior not verified.')

@@ -8,7 +8,7 @@ def capture(*args):
  return subprocess.check_output(list(map(str,args)),cwd=R,text=True).strip()
 sdk=capture('xcrun','--sdk','iphoneos','--show-sdk-path')
 (B/'toolchain.txt').write_text(capture('xcodebuild','-version')+'\n'+capture('xcrun','clang','--version')+'\nSDK: '+sdk+'\n')
-for test in ('test-first-mount','test-first-presentation','test-restore','test-keyboard-avoidance','test-ratio-activation','test-keyboard-mode','test-presentation-commit','test-keyboard-dock','test-keyboard-native-flags','test-keyboard-app-frame','test-keyboard-native-layout','test-keyboard-measured','test-keyboard-first-event','test-keyboard-app-status','test-keyboard-host-route','test-keyboard-orientation','test-keyboard-view-placement'):
+for test in ('test-first-mount','test-first-presentation','test-restore','test-keyboard-avoidance','test-ratio-activation','test-keyboard-mode','test-presentation-commit','test-keyboard-dock','test-keyboard-native-flags','test-keyboard-app-frame','test-keyboard-native-layout','test-keyboard-measured','test-keyboard-first-event','test-keyboard-app-status','test-keyboard-host-route','test-keyboard-orientation','test-keyboard-view-placement','test-independent-16x9'):
  exe=B/test
  run('xcrun','clang','-std=c11','-Wall','-Wextra','-Werror',R/(test+'.c'),'-o',exe)
  run(exe)
@@ -16,6 +16,9 @@ run('python3',R/'test-host-corners.py')
 run('python3',R/'test-keyboard-inner-native.py')
 run('python3',R/'test-main-ratio-order.py')
 run('python3',R/'test-layout-only.py')
+run('python3',R/'test-native-aspect-input.py')
+run('python3',R/'test-independent-16x9-shipping.py')
+run('python3',R/'test-independent-16x9-runtime.py')
 run('python3',R/'test-host-corners.py')
 run('python3',R/'test-display-reference.py')
 run('python3',R/'test-diagnostics-gate.py')
@@ -38,10 +41,11 @@ run('python3',R/'test-fullscreen-safety.py')
 for test in ('test-keyboard-host-route-abi.py','test-keyboard-host-route-correlation.py','test-keyboard-host-route-iav.py','test-host-route-log.py','test-scene-safearea.py','test-scene-safearea-field.py','test-scene-safearea-policy.py'):
  run('python3',R/test)
 summary=[]
-for mode in ('layout-only','baseline','probe','first-mount','keyboard-experiment','keyboard-geometry-probe','keyboard-dock-experiment','portrait-avoidance-experiment','keyboard-app-avoidance','host-route-probe','host-safearea-experiment'):
+for mode in ('independent-16x9','layout-only','baseline','probe','first-mount','keyboard-experiment','keyboard-geometry-probe','keyboard-dock-experiment','portrait-avoidance-experiment','keyboard-app-avoidance','host-route-probe','host-safearea-experiment'):
  for arch in ('arm64','arm64e'):
   out=B/(mode+'-'+arch+'.dylib')
-  flags={'layout-only':['-fexceptions','-DFV_LAYOUT_ONLY=1','-DFV_FIRST_MOUNT_MODE=1','-DFV_COMPLETE_MODE=1'],
+  flags={'independent-16x9':['-fexceptions','-DFV_INDEPENDENT_16X9=1'],
+          'layout-only':['-fexceptions','-DFV_LAYOUT_ONLY=1','-DFV_FIRST_MOUNT_MODE=1','-DFV_COMPLETE_MODE=1'],
          'probe':['-DFV_FIRST_PRESENTATION_PROBE=1'],
          'first-mount':['-DFV_DIRECT_ENTRY=1','-DFV_FIRST_MOUNT_MODE=1'],
          'keyboard-experiment':['-DFV_FIRST_MOUNT_MODE=1','-DFV_COMPLETE_MODE=1','-DFV_KEYBOARD_AVOIDANCE=1'],

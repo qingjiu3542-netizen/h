@@ -17,7 +17,7 @@ assert '*outWidth=landscape?764.0:414.0;' in first and '*outHeight=landscape?414
 assert 'landscape?764:414,landscape?414:764' in display
 assert 'fvGComputeVirtual(baseWidth,displayWidth,414.0/764.0,&vg)' in geometry
 life=(R/'FVLifecycle.inc').read_text();geo=(R/'FVGeometry.inc').read_text();assert life.count('#ifdef FV_KEYBOARD_AVOIDANCE')>=1 and geo.count('#ifdef FV_KEYBOARD_AVOIDANCE')>=2
-# Preprocess the actual shipping mode: keyboard notification/private hooks must vanish.
+# Historical layout-only validation mode (not the 0.1.35 shipping mode).
 r=subprocess.run(['clang','-E','-P','-DFV_LAYOUT_ONLY=1','-DFV_FIRST_MOUNT_MODE=1','-DFV_COMPLETE_MODE=1','FVIndependent.c'],cwd=R,capture_output=True,text=True)
 assert r.returncode==0,r.stderr[-3500:]
 conflict=subprocess.run(['clang','-E','-P','-DFV_LAYOUT_ONLY=1','-DFV_KEYBOARD_AVOIDANCE=1','FVIndependent.c'],cwd=R,capture_output=True,text=True)
@@ -25,5 +25,5 @@ assert conflict.returncode!=0 and 'forbids keyboard hooks' in conflict.stderr
 for forbidden in ('UIKeyboardWillShowNotification','UIKeyboardWillChangeFrameNotification','_UIKeyboardLayerHostView','_UIKeyboardArbiter','_UIRemoteKeyboards','FVIndependentKeyboardDockObserverV1','FVIndependentKeyboardObserverV2','fvKeyboardDockPlan','fvKGPInstall','fvKDInstall'):
  assert forbidden not in r.stdout,forbidden
 print('PASS 414x764 logical geometry, Scene display reference, and ratio row above enable')
-print('PASS exact shipping flags exclude keyboard/safe-area experiments; preprocessed image contains no keyboard hooks or dock/avoidance plan')
-print('NOTE: launcher-owned native keyboard behavior is untouched; this is preprocessing evidence, not device/UI proof')
+print('PASS historical layout-only flags exclude keyboard/safe-area experiments; preprocessed image contains no keyboard hooks or dock/avoidance plan')
+print('NOTE: historical mode preprocessing only, not the new shipping mode or device/UI proof')

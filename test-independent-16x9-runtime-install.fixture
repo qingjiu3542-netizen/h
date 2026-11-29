@@ -1,0 +1,81 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+typedef void *id;
+typedef void *Class;
+typedef const char *Method;
+typedef const char *SEL;
+typedef void (*IMP)(void);
+static int fvI169Installed,fvI169Attempts,fvI169ReferenceInstalled;
+static IMP fvI169AddOriginal,fvI169SuperviewOriginal,fvI169WindowOriginal;
+static IMP fvI169DidWindowOriginal,fvI169ReferenceOriginal;
+static int checks,mainFlag=1,pref,prefReads,hookCalls,nativeCalls,nativeAvailable=1;
+static int processAllowed=1,hostAvailable=1,retries,_dispatch_main_q;
+static int fvI169Main(void){return mainFlag;}
+static int enabled(void){prefReads++;return pref;}
+static int fvN169Install(void){nativeCalls++;return nativeAvailable;}
+#define S(name) name
+static Class objc_getClass(const char *name){
+ if(strstr(name,"FVAppDispatchHostingView")&&!hostAvailable)return 0;
+ return (Class)name;
+}
+static id str(const char *text){return (id)text;}
+static id fvI169Object(id object,const char *name){
+ if(!object)return 0;
+ if(!strcmp(name,"processInfo"))return (id)"process";
+ if(!strcmp(name,"processName"))return (id)(processAllowed?"SpringBoard":"OtherProcess");
+ abort();
+}
+static int fvI169EqualString(id a,id b){return a&&b&&!strcmp(a,b);}
+static Method class_getInstanceMethod(Class cls,SEL selector){
+ if(!cls)return 0;return !strcmp(selector,"didMoveToWindow")?"v@:":"v@:@";
+}
+static const char *method_getTypeEncoding(Method method){return method;}
+static int fvI169Hook(Class cls,const char *name,IMP replacement,IMP *original,const char *encoding){
+ (void)cls;(void)name;(void)replacement;(void)encoding;hookCalls++;*original=0;return 1;
+}
+static void fvI169AddHook(void){}
+static void fvI169SuperviewHook(void){}
+static void fvI169WindowHook(void){}
+static void fvI169DidWindowHook(void){}
+static void fvI169ReferenceHook(void){}
+static void trace(const char *message){(void)message;}
+static uint64_t dispatch_time(uint64_t now,int64_t delta){return now+(uint64_t)delta;}
+static void dispatch_after_f(uint64_t when,void *queue,void *data,void(*fn)(void *)){
+ (void)when;(void)queue;(void)data;(void)fn;retries++;
+}
+/* ACTUAL_PRODUCTION_DEFINITIONS */
+#define CHECK(expr) do {checks++;if(!(expr)){fprintf(stderr,"FAIL install line %d: %s\n",__LINE__,#expr);exit(1);}}while(0)
+static void reset(void){
+ fvI169Mode=-1;fvI169Installed=fvI169Attempts=fvI169ReferenceInstalled=0;
+ prefReads=hookCalls=nativeCalls=retries=0;
+ pref=mainFlag=nativeAvailable=processAllowed=hostAvailable=1;
+}
+int main(void){
+ CHECK(fvI169Mode==-1);CHECK(!fvI169Enabled());
+ for(int initial=0;initial<=1;initial++){
+  reset();pref=initial;install(0);
+  CHECK(fvI169Installed==1);CHECK(fvI169Mode==initial);CHECK(prefReads==1);
+  CHECK(nativeCalls==initial);CHECK(hookCalls==initial*5);
+  CHECK(fvI169Enabled()==initial);
+  pref=!initial;install(0);CHECK(fvI169Mode==initial);CHECK(prefReads==1);
+  CHECK(nativeCalls==initial);CHECK(hookCalls==initial*5);
+ }
+ reset();fvI169Mode=1;pref=0;install(0);
+ CHECK(prefReads==0);CHECK(hookCalls==5);CHECK(fvI169Enabled());
+ reset();fvI169Mode=0;pref=1;install(0);
+ CHECK(prefReads==0);CHECK(hookCalls==0);CHECK(!fvI169Enabled());
+ reset();mainFlag=0;install(0);
+ CHECK(prefReads==0);CHECK(hookCalls==0);CHECK(fvI169Mode==-1);CHECK(!fvI169Installed);
+ reset();processAllowed=0;install(0);
+ CHECK(prefReads==0);CHECK(hookCalls==0);CHECK(fvI169Mode==-1);CHECK(!fvI169Installed);
+ reset();hostAvailable=0;install(0);
+ CHECK(prefReads==0);CHECK(fvI169Mode==-1);CHECK(retries==1);
+ hostAvailable=1;pref=0;install(0);CHECK(prefReads==1);CHECK(fvI169Mode==0);
+ reset();nativeAvailable=0;install(0);
+ CHECK(fvI169Mode==1);CHECK(fvI169Installed==1);CHECK(nativeCalls==1);CHECK(hookCalls==0);
+ pref=0;install(0);CHECK(prefReads==1);CHECK(fvI169Mode==1);CHECK(nativeCalls==1);
+ printf("PASS startup install: %d checks; production install locks mode once; no live preference reads\n",checks);
+ return 0;
+}
