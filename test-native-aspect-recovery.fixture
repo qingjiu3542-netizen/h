@@ -37,6 +37,9 @@ static void *checkedCopy(void *d,const void *s,size_t n,size_t bound){
  }
  return (memcpy)(d,s,n);
 }
+#ifdef memcpy
+#undef memcpy
+#endif
 #define memcpy(dest, ...) checkedCopy(dest,__VA_ARGS__,__builtin_object_size(dest,0))
 static int fvI169Main(void){return mainThread;}
 static int fvI169Enabled(void){return on;}
