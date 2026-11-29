@@ -13,7 +13,7 @@ extern U class_getInstanceSize(Class);
 extern unsigned _dyld_image_count(void);
 extern const char *_dyld_get_image_name(unsigned);
 extern const void *_dyld_get_image_header(unsigned);
-extern void *memcpy(void *,const void *,U);
+extern void *(memcpy)(void *,const void *,U);
 extern int strcmp(const char *,const char *);
 static Class fvN169Class;
 static id fvN169Containers;
