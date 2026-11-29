@@ -11,7 +11,7 @@ for node in ast.walk(package):
  if isinstance(node,ast.Assign) and isinstance(node.value,ast.Constant):
   for t in node.targets:
    if isinstance(t,ast.Name):values[t.id]=node.value.value
-assert values['MODE']=='independent-16x9' and values['version']=='0.1.35'
+assert values['MODE']=='independent-16x9' and values['version']=='0.1.36'
 command=['clang','-E','-P','-DFV_INDEPENDENT_16X9=1']
 r=subprocess.run(command+['FVIndependent.c'],cwd=R,capture_output=True,text=True);assert r.returncode==0,r.stderr
 for banned in ('fvGApply','fvKDInstall','fvKGPInstall','fvGCApply','fvKeyboardDockPlan','setDisplayConfiguration:','copyWithOverrideBounds:','UIKeyboardWillShowNotification','UIKeyboardWillChangeFrameNotification','setBounds:','setTransform:','setCenter:','setMaskedCorners:','setPeripheryInsets:','setSafeAreaInsets:'):

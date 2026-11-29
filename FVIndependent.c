@@ -186,7 +186,14 @@ static char rootGuard,childCache;
 static id moduleInfo(void){
  FVImageInfo info={0};dladdr((const void*)moduleInfo,&info);
  id executable=SEND(SEND(objc_getClass("NSBundle"),"mainBundle"),"executablePath");
- return ((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.35\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
+ id infoText=((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("fv196 0.1.36\n诊断默认关闭；打开“记录诊断”才追加，关闭即停止，不删除已有日志。\n模块：%@\n宿主：%@\n主页面挂钩：%@\n日志：/tmp/FVAspect8.log 或 /var/mobile/Library/Preferences/FVAspect8.log"),str(info.fname?info.fname:"unknown"),executable,str(prefsInstalled?"已安装":"等待 RootListController"));
+#ifdef FV_INDEPENDENT_16X9
+ id p=prefs();SEND(p,"synchronize");id status=SEND(p,"objectForKey:",str("runtime169Status036"));
+ if(!status)status=str("尚无本次版本的SpringBoard状态；选择比例后重启SpringBoard");
+ id line=((id(*)(id,SEL,id,...))objc_msgSend)(objc_getClass("NSString"),S("stringWithFormat:"),str("\n运行状态：%@"),status);
+ infoText=SEND(infoText,"stringByAppendingString:",line);SEND(p,"release");
+#endif
+ return infoText;
 }
 #ifdef FV_SCENE_SAFEAREA_EXPERIMENT
 static id fvSAReadPref(id self,SEL cmd,id sp){
@@ -207,7 +214,7 @@ static id specifiers(id self,SEL cmd){
  id a=SEND(objc_getClass("NSMutableArray"),"array");Class ps=objc_getClass("PSSpecifier");
  id group=SEND(ps,"groupSpecifierWithName:",str("窗口比例"));
 #ifdef FV_INDEPENDENT_16X9
- SEND(group,"setProperty:forKey:",str("独立16:9：在原版容器初始化后提供9:16比例，由原版创建窗口；应用保留原逻辑短边，414×764仅为局部键盘参考。不改共享显示配置，不接管窗口移动、缩放或键盘避让。仅支持核验过的原版1.6.0-6；设备效果待验证。旧模式偏好不迁移，切换后须重启SpringBoard生效。"),str("footerText"));SEND(a,"addObject:",group);
+ SEND(group,"setProperty:forKey:",str("独立16:9：在原版容器初始化后提供9:16比例，由原版创建窗口；应用保留原逻辑短边，414×764仅为局部键盘参考。不改共享显示配置，不接管窗口移动、缩放或键盘避让。仅支持核验过的原版1.6.0-6；设备效果待验证。旧模式偏好不迁移，切换后须重启SpringBoard生效。运行状态会显示比例输入与实际窗口边界读回结果。"),str("footerText"));SEND(a,"addObject:",group);
 #else
  SEND(group,"setProperty:forKey:",str("fv196：固定逻辑画布 414×764，横向 764×414；仅改布局和当前 Scene 显示参考，不附加键盘高度、缩放、抬高或避让。原生比例不变。切换后关闭并重新打开小窗。"),str("footerText"));SEND(a,"addObject:",group);
 #endif
@@ -256,7 +263,7 @@ static void fvDiagnosticWrite(id self,SEL cmd,id value,id sp){
  id p=prefs(),boxed=SEND(objc_getClass("NSNumber"),"numberWithBool:",on);
  SEND(p,"setObject:forKey:",boxed,str("diagnostics"));
  SEND(p,"synchronize");SEND(p,"release");fvDiagnosticPost();
- if(on)trace("fv196 0.1.35 diagnostic recording started; per-Scene reference candidate");
+ if(on)trace("fv196 0.1.36 diagnostic recording started; per-Scene reference candidate");
 }
 static id readPref(id self,SEL cmd,id sp){id p=prefs();id v=SEND(p,"objectForKey:",str(FV_MODE_PREF));if(!v)v=SEND(objc_getClass("NSNumber"),"numberWithInt:",0);SEND(v,"retain");SEND(p,"release");return SEND(v,"autorelease");}
 static void writePref(id self,SEL cmd,id value,id sp){
@@ -365,6 +372,9 @@ static BOOL same(id a,const char *b){return ((BOOL(*)(id,SEL,id))objc_msgSend)(a
 #endif
 extern void _dyld_register_func_for_add_image(void(*)(const void*,long));
 static void imageAdded(const void *header,long slide){
+#ifdef FV_INDEPENDENT_16X9
+ if(fvN169ImageHeaderTrusted(header))dispatch_async_f(&_dispatch_main_q,0,install);
+#endif
 #if !defined(FV_FIRST_PRESENTATION_PROBE) && (!defined(FV_FIRST_MOUNT_MODE) || defined(FV_COMPLETE_MODE))
  dispatch_async_f(&_dispatch_main_q,(void*)1,installPrefs);
 #endif
@@ -378,7 +388,7 @@ static void startOnMain(void *unused){
 #ifdef FV_FIRST_PRESENTATION_PROBE
  fvFPInstall(0);
 #elif defined(FV_INDEPENDENT_16X9)
- dispatch_async_f(&_dispatch_main_q,0,install);
+ install(0);
 #elif defined(FV_FIRST_MOUNT_MODE)
  dispatch_async_f(&_dispatch_main_q,0,install);
 #else

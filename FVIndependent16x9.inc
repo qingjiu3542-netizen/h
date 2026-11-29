@@ -60,6 +60,34 @@ static int fvI169Current(id host,id state,id scene,id cached,id child){
 }
 /* Native mode, detach and replaced Scene never restore unrelated view fields. */
 #include "FVNativeAspectInput.inc"
+#include "FVNativeAspectRecovery.inc"
+static int fvI169WindowRatioSeen,fvI169InstallReason;
+static int fvI169ReadNativeItemRatio(id host){
+ fvI169WindowRatioSeen=0;id item=fvI169Object(host,"superview");
+ if(!item||strcmp(class_getName(object_getClass(item)),"_TtC12floatingView17FVAppDispatchItem")||
+  !fvN169ImageTrusted(object_getClass(item))||!fvI169ABI(item,"bounds","{CGRect={CGPoint=dd}{CGSize=dd}}@:"))return 0;
+ Rect b=rect(item,"bounds");if(!fvI169RectOK(b))return 0;
+ double small=b.size.width<b.size.height?b.size.width:b.size.height;
+ double large=b.size.width>b.size.height?b.size.width:b.size.height;
+ fvI169WindowRatioSeen=fabs(small/large-9.0/16.0)<0.0001?1:-1;return fvI169WindowRatioSeen;
+}
+static void fvN169Publish(void){
+ static int busy,last=-999;if(busy||!fvI169Main())return;
+ int code;const char *message;
+ if(fvI169Mode==0){code=0;message="当前启动为原生模式；切换16:9后须重启SpringBoard";}
+ else if(fvN169InstallFailure==2){code=2;message="未应用：原版镜像UUID不匹配，安全检查拒绝写入";}
+ else if(fvN169InstallFailure==3||fvI169InstallReason==3){code=3;message="未应用：原版接口签名不匹配";}
+ else if(fvI169WindowRatioSeen==1){code=4;message="已读回当前窗口边界为16:9；键盘参考采用情况仍待验证";}
+ else if(fvI169WindowRatioSeen==-1){code=5;message=fvN169Ready()?"比例输入已设9:16，但当前窗口边界仍不符合16:9":"当前窗口边界仍非16:9，原版比例输入尚未生效";}
+ else if(fvN169Ready()){code=6;message="原版比例输入已读回9:16，等待新窗口边界确认";}
+ else if(fvN169RecoveryResult==-1){code=7;message="未补写：已有窗口或集合状态未知；关闭浮窗并重启SpringBoard";}
+ else if(fvN169RecoveryResult==-3){code=8;message="未补写：原版侧卡缓存不一致，保留原值";}
+ else if(fvN169Installed){code=9;message="挂钩已安装，尚未捕获可安全修改的原版空容器";}
+ else{code=10;message="等待原版类与挂钩安装完成";}
+ if(code==last)return;busy=1;id p=prefs();
+ if(p){SEND(p,"setObject:forKey:",str(message),str("runtime169Status036"));SEND(p,"synchronize");SEND(p,"release");last=code;}
+ busy=0;
+}
 
 static void fvI169Restore(id host){
  id state=objc_getAssociatedObject(host,&fvI169StateKey);
@@ -105,7 +133,7 @@ static void fvI169Restore(id host){
  SEND(state,"release");SEND(host,"release");
 }
 static int fvI169Prepare(id host,id child){
- if(!fvI169Main()||!fvI169Enabled()||!fvN169Ready()||!host||!child||ivar(host,"hostingView")!=child||
+ if(!fvI169Main()||!fvI169Enabled()||!fvN169Ready()||!host||!child||fvI169ReadNativeItemRatio(host)!=1||ivar(host,"hostingView")!=child||
   objc_getAssociatedObject(host,&fvI169StateKey)||objc_getAssociatedObject(host,&fvI169BusyKey))return 0;
  id scene=ivar(host,"appScene"),cached=ivar(host,"appSetting");
  id live=fvI169Object(scene,"settings");Rect native,cacheNative,target;
@@ -160,6 +188,7 @@ static int fvI169Accepted(id host,id state){
   fvI169Current(host,state,scene,cached,child);
 }
 static void fvI169CaptureMount(id host){
+ if(fvI169Main()){fvI169ReadNativeItemRatio(host);fvN169Publish();}
  id state=objc_getAssociatedObject(host,&fvI169StateKey);
  if(!state||!fvI169Main()||!fvI169Accepted(host,state))return;
  SEND(host,"retain");SEND(state,"retain");
@@ -178,6 +207,7 @@ static void fvI169AddHook(id self,SEL cmd,id child){
  if(on)fvI169Prepare(self,child);else if(fvI169Main())fvI169Restore(self);
  ((void(*)(id,SEL,id))fvI169AddOriginal)(self,cmd,child);
  if(on&&ivar(self,"hostingView")==child){
+  fvI169ReadNativeItemRatio(self);fvN169Publish();
   id state=objc_getAssociatedObject(self,&fvI169StateKey);
   if(state&&fvI169Accepted(self,state)){
    fvI169CaptureMount(self);
@@ -300,7 +330,7 @@ static void install(void *unused){
  if(!host)host=objc_getClass("floatingView.FVAppDispatchHostingView");
  if(!host){if(fvI169Attempts++<50)dispatch_after_f(dispatch_time(0,100000000),&_dispatch_main_q,0,install);return;}
  if(fvI169Mode<0)fvI169Mode=enabled()?1:0;
- if(!fvI169Enabled()){fvI169Installed=1;trace("I169 native mode selected at startup: no aspect, window or keyboard hooks installed");return;}
+ if(!fvI169Enabled()){fvI169Installed=1;fvN169Publish();trace("I169 native mode selected at startup: no aspect, window or keyboard hooks installed");return;}
 
  /* No layoutSubviews/setFrame:/setBounds: hook, on any window or view. */
  Method add=class_getInstanceMethod(host,S("addSubview:"));
@@ -309,9 +339,15 @@ static void install(void *unused){
  Method didWindow=class_getInstanceMethod(host,S("didMoveToWindow"));
  if(!add||!superMove||!windowMove||!didWindow||!fvI169Encoding(method_getTypeEncoding(didWindow),"v@:")||!fvI169Encoding(method_getTypeEncoding(add),"v@:@")||
   !fvI169Encoding(method_getTypeEncoding(superMove),"v@:@")||!fvI169Encoding(method_getTypeEncoding(windowMove),"v@:@")){
-  trace("I169 native mount ABI unavailable; standalone mode not installed");return;
+  fvI169InstallReason=3;fvN169Publish();trace("I169 native mount ABI unavailable; standalone mode not installed");return;
  }
- if(!fvN169Install()){fvI169Installed=1;trace("I169 native ratio input unavailable: independent mode not installed, original behavior retained");return;}
+ if(!fvN169Install()){
+  fvN169Publish();
+  if(fvN169InstallFailure==1&&fvI169Attempts++<50)dispatch_after_f(dispatch_time(0,100000000),&_dispatch_main_q,0,install);
+  else fvI169Installed=1;
+  trace("I169 native ratio input unavailable: independent mode not installed, original behavior retained");return;
+ }
+ fvN169RecoveryInstall();
  fvI169Hook(host,"willMoveToSuperview:",(IMP)fvI169SuperviewHook,&fvI169SuperviewOriginal,"v@:@");
  fvI169Hook(host,"willMoveToWindow:",(IMP)fvI169WindowHook,&fvI169WindowOriginal,"v@:@");
  fvI169Hook(host,"didMoveToWindow",(IMP)fvI169DidWindowHook,&fvI169DidWindowOriginal,"v@:");
@@ -321,5 +357,6 @@ static void install(void *unused){
  trace(fvI169ReferenceInstalled?
   "I169 independent mount adapter installed; keyboard reference getter installed; original view geometry untouched":
   "I169 independent mount adapter installed; keyboard reference getter unavailable, native reference retained");
+ fvN169DiscoverExisting();
 }
 #endif

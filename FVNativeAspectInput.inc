@@ -21,30 +21,33 @@ static IMP fvN169InitOriginal,fvN169FrameOriginal,fvN169CoderOriginal;
 static char fvN169ProofKey;
 static _Thread_local id fvN169InitStack[16];
 static _Thread_local unsigned fvN169InitDepth;
-static int fvN169Installed;
-static int fvN169ImageTrusted(Class cls){
- const char *path=class_getImageName(cls);if(!path)return 0;
+static int fvN169Installed,fvN169InstallFailure;
+static int fvN169ImageHeaderTrusted(const void *image){
  static const unsigned char arm64[16]={0x41,0x44,0x74,0x09,0x72,0x39,0x33,0x3b,0xb1,0xa1,0x0a,0xbf,0x37,0x62,0x0b,0x4c};
  static const unsigned char arm64e[16]={0x9e,0x04,0x29,0x2c,0xb4,0x45,0x38,0x58,0xae,0x18,0x00,0x8e,0x29,0x37,0x5b,0xc3};
+ const unsigned *h=image;
+ if(!h||h[0]!=0xfeedfacf||h[1]!=0x100000c||h[4]>512||h[5]>65536)return 0;
+ unsigned sub=h[2]&0xffffff;if(sub!=0&&sub!=2)return 0;
+ const unsigned char *p=(const unsigned char *)(h+8),*end=p+h[5];unsigned found=0;
+ for(unsigned j=0;j<h[4];j++){
+  if((U)(end-p)<8)return 0;
+  unsigned cmd,sz;memcpy(&cmd,p,4);memcpy(&sz,p+4,4);
+  if(sz<8||sz>(U)(end-p))return 0;
+  if(cmd==0x1b){
+   if(sz!=24||found++)return 0;
+   const unsigned char *expect=sub==2?arm64e:arm64;
+   for(unsigned k=0;k<16;k++)if(p[8+k]!=expect[k])return 0;
+  }
+  p+=sz;
+ }
+ return found==1&&p==end;
+}
+static int fvN169ImageTrusted(Class cls){
+ const char *path=class_getImageName(cls);if(!path)return 0;
  unsigned count=_dyld_image_count();if(count>4096)return 0;
  for(unsigned i=0;i<count;i++){
   const char *name=_dyld_get_image_name(i);if(!name||strcmp(name,path))continue;
-  const unsigned *h=_dyld_get_image_header(i);
-  if(!h||h[0]!=0xfeedfacf||h[1]!=0x100000c||h[4]>512||h[5]>65536)return 0;
-  unsigned sub=h[2]&0xffffff;if(sub!=0&&sub!=2)return 0;
-  const unsigned char *p=(const unsigned char *)(h+8),*end=p+h[5];unsigned found=0;
-  for(unsigned j=0;j<h[4];j++){
-   if((U)(end-p)<8)return 0;
-   unsigned cmd,sz;memcpy(&cmd,p,4);memcpy(&sz,p+4,4);
-   if(sz<8||sz>(U)(end-p))return 0;
-   if(cmd==0x1b){
-    if(sz!=24||found++)return 0;
-    const unsigned char *expect=sub==2?arm64e:arm64;
-    for(unsigned k=0;k<16;k++)if(p[8+k]!=expect[k])return 0;
-   }
-   p+=sz;
-  }
-  return found==1&&p==end;
+  return fvN169ImageHeaderTrusted(_dyld_get_image_header(i));
  }
  return 0;
 }
@@ -126,17 +129,18 @@ static id fvN169CoderHook(id self,SEL cmd,id coder){
 static int fvN169Install(void){
  if(fvN169Installed)return 1;
  fvN169Class=objc_getClass("_TtC12floatingView17FVAppDispatchView");
- if(!fvN169Class||!fvN169ImageTrusted(fvN169Class))return 0;
+ if(!fvN169Class){fvN169InstallFailure=1;return 0;}
+ if(!fvN169ImageTrusted(fvN169Class)){fvN169InstallFailure=2;return 0;}
  const char *names[]={"init","initWithFrame:","initWithCoder:"};
  const char *types[]={"@@:","@@:{CGRect={CGPoint=dd}{CGSize=dd}}","@@:@"};
  for(unsigned i=0;i<3;i++){
   Method m=class_getInstanceMethod(fvN169Class,S(names[i]));
-  if(!m||!fvI169Encoding(method_getTypeEncoding(m),types[i]))return 0;
+  if(!m||!fvI169Encoding(method_getTypeEncoding(m),types[i])){fvN169InstallFailure=3;return 0;}
  }
  fvN169Containers=SEND(SEND(objc_getClass("NSHashTable"),"weakObjectsHashTable"),"retain");if(!fvN169Containers)return 0;
  if(!fvI169Hook(fvN169Class,names[0],(IMP)fvN169InitHook,&fvN169InitOriginal,types[0])||
   !fvI169Hook(fvN169Class,names[1],(IMP)fvN169FrameHook,&fvN169FrameOriginal,types[1])||
   !fvI169Hook(fvN169Class,names[2],(IMP)fvN169CoderHook,&fvN169CoderOriginal,types[2]))return 0;
- fvN169Installed=1;trace("I169 native input hooks installed; mode latched until respring; live offsets and audited image only");return 1;
+ fvN169InstallFailure=0;fvN169Installed=1;trace("I169 native input hooks installed; mode latched until respring; live offsets and audited image only");return 1;
 }
 #endif

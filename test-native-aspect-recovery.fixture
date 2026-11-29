@@ -1,0 +1,239 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <string.h>
+#include <math.h>
+typedef void *id;typedef void *Class;typedef const char *SEL;typedef void *Method;
+typedef id(*IMP)(id,SEL,...);typedef unsigned long U;typedef signed char BOOL;
+#define S(x) (x)
+#define CHECK(x) do{checks++;if(!(x)){fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);exit(1);}}while(0)
+static unsigned checks,writes,ratioWrites,heightWrites,proofWrites,trackWrites,numberCalls,publishes;
+static unsigned willCalls,didCalls,hookCalls;static int mainThread,on,emptyAvailable,wrongClass,numberNull,reentry,nestedResult;
+static int clsTag,otherTag,numTag,hashTag,appTag,emptyTag,populatedTag,foreignProof;
+static unsigned char objects[2][2048],image[128],callbackSnapshot[2048];
+static id proof[2],tracked[8192],callbackProof;static U trackedCount;
+static double boxed[64];static unsigned boxCount;
+static const char *imagePath="/original/floatingView.dylib",*imageName;
+static unsigned imageCount;static U instanceSize;
+static const char *className;
+static Class fvN169Class;static id fvN169Containers;static char fvN169ProofKey;static int fvN169Installed;
+struct Field{const char *name,*type;long offset;int missing;};
+static struct Field fields[6];
+struct Array{id values[2050];U count;};
+struct Node{struct Array children;};
+static struct Node nodes[40];static struct Array windows,noChildren,objectChildren[2];
+static unsigned visits,copies,releases;
+static id seenSelf,seenDestination;static SEL seenSelector;static double originalRatio,originalHeight;
+static void rawput(id o,long offset,double v){(memcpy)((char*)o+offset,&v,8);}
+static double getat(id o,long offset){double v;(memcpy)(&v,(char*)o+offset,8);return v;}
+static void card(id o,id value){(memcpy)((char*)o+fields[5].offset,&value,8);}
+static int objectIndex(id o){return o==objects[0]?0:o==objects[1]?1:-1;}
+/* Count actual production raw writes, not mock mutations or test setup. */
+static void *checkedCopy(void *d,const void *s,size_t n,size_t bound){
+ if(n>bound)abort();
+ for(unsigned i=0;i<2;i++)if((uintptr_t)d>=(uintptr_t)objects[i]&&(uintptr_t)d<(uintptr_t)objects[i]+2048){
+  writes++;if(d==objects[i]+fields[0].offset)ratioWrites++;if(d==objects[i]+fields[3].offset)heightWrites++;
+ }
+ return (memcpy)(d,s,n);
+}
+#define memcpy(dest, ...) checkedCopy(dest,__VA_ARGS__,__builtin_object_size(dest,0))
+static int fvI169Main(void){return mainThread;}
+static int fvI169Enabled(void){return on;}
+static void trace(const char *s){(void)s;}
+Class objc_getClass(const char *s){return !strcmp(s,"NSNumber")?&numTag:!strcmp(s,"UIApplication")?&appTag:&clsTag;}
+Class object_getClass(id o){if(objectIndex(o)>=0){visits++;return wrongClass?&otherTag:&clsTag;}visits++;return &otherTag;}
+const char *class_getName(Class c){(void)c;return className;}
+const char *class_getImageName(Class c){(void)c;return imagePath;}
+U class_getInstanceSize(Class c){(void)c;return instanceSize;}
+unsigned _dyld_image_count(void){return imageCount;}
+const char *_dyld_get_image_name(unsigned i){(void)i;return imageName;}
+const void *_dyld_get_image_header(unsigned i){(void)i;return image;}
+void *class_getInstanceVariable(Class c,const char *s){(void)c;for(unsigned i=0;i<6;i++)if(!strcmp(s,fields[i].name))return fields[i].missing?0:&fields[i];return 0;}
+const char *ivar_getTypeEncoding(void *f){return ((struct Field*)f)->type;}
+long ivar_getOffset(void *f){return ((struct Field*)f)->offset;}
+void *dlsym(void *handle,const char *s){CHECK(handle==(void*)-2);CHECK(!strcmp(s,"_swiftEmptyArrayStorage"));return emptyAvailable?&emptyTag:0;}
+id objc_getAssociatedObject(id o,const void *key){CHECK(key==&fvN169ProofKey);int i=objectIndex(o);return i<0?0:proof[i];}
+void objc_setAssociatedObject(id o,const void *key,id value,U policy){CHECK(key==&fvN169ProofKey&&policy==1);int i=objectIndex(o);CHECK(i>=0);proof[i]=value;proofWrites++;}
+static int fvN169RecoverEmpty(id);
+id objc_msgSend(id o,SEL s,double value){
+ CHECK(o==&numTag&&!strcmp(s,"numberWithDouble:"));numberCalls++;CHECK(boxCount<64);boxed[boxCount]=value;
+ if(reentry==1)rawput(objects[0],fields[0].offset,0.77);
+ if(reentry==2)rawput(objects[0],fields[2].offset,61);
+ if(reentry==3)rawput(objects[0],fields[3].offset,19);
+ if(reentry==4)card(objects[0],&populatedTag);
+ if(reentry==5)proof[0]=&foreignProof;
+ if(reentry==6)nestedResult=fvN169RecoverEmpty(objects[0]);
+ if(reentry==7)on=0;
+ (memcpy)(callbackSnapshot,objects[0],2048);callbackProof=proof[0];
+ return numberNull?0:&boxed[boxCount++];
+}
+static struct Array *children(id o){
+ int i=objectIndex(o);if(i>=0)return &objectChildren[i];
+ for(unsigned n=0;n<40;n++)if(o==&nodes[n])return &nodes[n].children;
+ return &noChildren;
+}
+static id sendMock(id o,const char *s,...){
+ va_list a;va_start(a,s);id result=0;
+ if(!strcmp(s,"subviews"))result=children(o);
+ else if(!strcmp(s,"sharedApplication")){CHECK(o==&appTag);result=&appTag;}
+ else if(!strcmp(s,"windows")){CHECK(o==&appTag);result=&windows;}
+ else if(!strcmp(s,"copy")){copies++;result=o;}
+ else if(!strcmp(s,"release"))releases++;
+ else if(!strcmp(s,"count"))result=(id)(uintptr_t)((struct Array*)o)->count;
+ else if(!strcmp(s,"objectAtIndex:")){U i=va_arg(a,U);struct Array *array=o;CHECK(i<array->count&&i<2050);result=array->values[i];}
+ else if(!strcmp(s,"addObject:")){CHECK(o==&hashTag);CHECK(trackedCount<8192);tracked[trackedCount++]=va_arg(a,id);trackWrites++;}
+ else {fprintf(stderr,"unexpected selector %s\n",s);exit(1);}
+ va_end(a);return result;
+}
+#define SEND(o,s,...) sendMock((id)(o),s,##__VA_ARGS__)
+static void originalWill(id o,SEL s,id destination){willCalls++;seenSelf=o;seenSelector=s;seenDestination=destination;originalRatio=getat(o,fields[0].offset);originalHeight=getat(o,fields[3].offset);}
+static void originalDid(id o,SEL s){didCalls++;seenSelf=o;seenSelector=s;originalRatio=getat(o,fields[0].offset);originalHeight=getat(o,fields[3].offset);}
+Method class_getInstanceMethod(Class c,SEL s){(void)c;return (Method)s;}
+const char *method_getTypeEncoding(Method m){return !strcmp((const char*)m,"willMoveToWindow:")?"v24@0:8@16":"v16@0:8";}
+IMP method_getImplementation(Method m){return !strcmp((const char*)m,"willMoveToWindow:")?(IMP)originalWill:(IMP)originalDid;}
+BOOL class_addMethod(Class c,SEL s,IMP f,const char *e){(void)c;(void)s;(void)f;(void)e;hookCalls++;return 1;}
+IMP class_replaceMethod(Class c,SEL s,IMP f,const char *e){(void)c;(void)s;(void)f;(void)e;return 0;}
+typedef struct{double x,y;}Point;typedef struct{double width,height;}Size;typedef struct{Point origin;Size size;}Rect;
+static Rect screenBounds;static int screenAvailable,screenABI;
+static id fvI169Object(id o,const char *s){(void)o;CHECK(!strcmp(s,"mainScreen"));return screenAvailable?&appTag:0;}
+static int fvI169ABI(id o,const char *s,const char *e){(void)o;CHECK(!strcmp(s,"bounds"));CHECK(!strcmp(e,"{CGRect={CGPoint=dd}{CGSize=dd}}@:"));return screenABI;}
+static Rect rect(id o,const char *s){(void)o;CHECK(!strcmp(s,"bounds"));return screenBounds;}
+@@ACTUAL_INPUT_AND_HOOKS@@
+#include "FVNativeAspectRecovery.inc"
+static void fvN169Publish(void){publishes++;}
+static void initialize(long offset,double height){
+ fields[0]=(struct Field){"widthScale_withHeight","",offset,0};
+ fields[1]=(struct Field){"spacing","",offset-8,0};
+ fields[2]=(struct Field){"sideCardMinWidth","",offset+8,0};
+ fields[3]=(struct Field){"sideCardMinHeight","",offset+16,0};
+ fields[4]=(struct Field){"angle","",offset+24,0};
+ fields[5]=(struct Field){"cardViews","",offset-16,0};
+ for(unsigned i=0;i<2;i++){rawput(objects[i],offset,430.0/932.0);rawput(objects[i],offset+8,60);rawput(objects[i],offset+16,height);card(objects[i],&emptyTag);}
+}
+static void reset(void){
+ memset(objects,0,sizeof objects);memset(proof,0,sizeof proof);memset(image,0,sizeof image);
+ memset(nodes,0,sizeof nodes);memset(&windows,0,sizeof windows);memset(objectChildren,0,sizeof objectChildren);memset(&noChildren,0,sizeof noChildren);
+ writes=ratioWrites=heightWrites=proofWrites=trackWrites=numberCalls=publishes=0;
+ willCalls=didCalls=hookCalls=boxCount=visits=copies=releases=0;trackedCount=0;
+ mainThread=on=emptyAvailable=screenAvailable=screenABI=1;wrongClass=numberNull=reentry=nestedResult=0;
+ imageName=imagePath;imageCount=1;instanceSize=2048;className="_TtC12floatingView17FVAppDispatchView";
+ unsigned *h=(unsigned*)image;h[0]=0xfeedfacf;h[1]=0x100000c;h[2]=0x80000002;h[4]=1;h[5]=24;h[8]=0x1b;h[9]=24;
+ const unsigned char uuid[16]={0x9e,0x04,0x29,0x2c,0xb4,0x45,0x38,0x58,0xae,0x18,0x00,0x8e,0x29,0x37,0x5b,0xc3};(memcpy)(image+40,uuid,16);
+ fvN169Class=&clsTag;fvN169Containers=&hashTag;fvN169Installed=1;
+ fvN169RecoveryInstalled=fvN169RecoveryBusy=fvN169RecoveryResult=0;fvN169RecoveryAccepted=0;
+ fvN169WillWindowOriginal=(IMP)originalWill;fvN169DidWindowOriginal=(IMP)originalDid;
+ screenBounds=(Rect){{0,0},{430,932}};initialize(384,60/(430.0/932.0));
+}
+static void reject(id object,int expected){
+ unsigned char before[sizeof objects];(memcpy)(before,objects,sizeof objects);id p0=proof[0],p1=proof[1];
+ unsigned n=writes,p=proofWrites,t=trackWrites,accepted=fvN169RecoveryAccepted;
+ CHECK(fvN169RecoverEmpty(object)==expected);CHECK(writes==n);CHECK(!memcmp(before,objects,sizeof objects));
+ CHECK(proof[0]==p0&&proof[1]==p1&&proofWrites==p&&trackWrites==t);CHECK(fvN169RecoveryAccepted==accepted);CHECK(!fvN169RecoveryBusy);
+}
+static void success(int zero){
+ CHECK(!proof[0]&&!trackedCount);CHECK(fvN169RecoverEmpty(objects[0])==1);
+ CHECK(getat(objects[0],fields[0].offset)==9.0/16.0);
+ CHECK(getat(objects[0],fields[3].offset)==(zero?0:60/(9.0/16.0)));
+ CHECK(writes==(zero?1u:2u)&&ratioWrites==1&&heightWrites==(zero?0u:1u));
+ CHECK(proof[0]&&*(double*)proof[0]==430.0/932.0);CHECK(trackedCount==1&&tracked[0]==objects[0]);
+ CHECK(proofWrites==1&&trackWrites==1&&fvN169RecoveryAccepted==1&&numberCalls==1);
+ CHECK(fvN169Owned(objects[0]));reject(objects[0],2);CHECK(numberCalls==1);
+}
+static void coreTests(void){
+ reset();success(0);reset();rawput(objects[0],400,0);success(1);
+ for(long off=64;off<=1536;off+=8){reset();initialize(off,60/(430.0/932.0));success(0);}
+ reset();card(objects[0],&populatedTag);reject(objects[0],-1);CHECK(!numberCalls);
+ reset();card(objects[0],0);reject(objects[0],-1);
+ reset();emptyAvailable=0;reject(objects[0],-1);
+ for(unsigned i=0;i<16;i++){reset();image[40+i]^=0x80;reject(objects[0],-2);CHECK(!numberCalls);}
+ reset();((unsigned*)image)[2]=0;const unsigned char uuid[16]={0x41,0x44,0x74,0x09,0x72,0x39,0x33,0x3b,0xb1,0xa1,0x0a,0xbf,0x37,0x62,0x0b,0x4c};(memcpy)(image+40,uuid,16);success(0);
+ reset();wrongClass=1;reject(objects[0],-2);reset();className="ForeignView";reject(objects[0],-2);
+ reset();imageCount=4097;reject(objects[0],-2);reset();imageName="/foreign";reject(objects[0],-2);
+ reset();fields[0].offset=385;reject(objects[0],-2);
+ reset();fields[1].offset-=8;reject(objects[0],-2);reset();fields[2].offset+=8;reject(objects[0],-2);
+ for(unsigned i=0;i<6;i++){
+  reset();fields[i].missing=1;reject(objects[0],i==5?-1:-2);
+  reset();fields[i].offset+=8;reject(objects[0],i==5?-1:-2);
+ }
+ const char *bad[]={0,"f","@","q","^d","dd"};
+ for(unsigned i=0;i<6;i++)for(unsigned f=0;f<6;f++)if(f!=1){reset();fields[f].type=bad[i];reject(objects[0],f==5?-1:-2);}
+ reset();for(unsigned i=0;i<6;i++)fields[i].type="d";success(0);
+ reset();instanceSize=415;reject(objects[0],-2);reset();instanceSize=416;success(0);
+ reset();reject(0,-4);
+ reset();screenAvailable=0;reject(objects[0],-3);reset();screenABI=0;reject(objects[0],-3);
+ reset();screenBounds.size.width=0;reject(objects[0],-3);
+ reset();screenBounds.size.width=800;reject(objects[0],-3);CHECK(!numberCalls);
+ reset();rawput(objects[0],384,0.77);rawput(objects[0],400,60/0.77);reject(objects[0],-3);
+ reset();rawput(objects[0],384,932.0/430);rawput(objects[0],400,60/(932.0/430));CHECK(fvN169RecoverEmpty(objects[0])==1);CHECK(writes==2&&getat(objects[0],400)==60/(9.0/16));
+ const double invalid[]={NAN,INFINITY,-INFINITY,-1,0.01,21,0};
+ for(unsigned i=0;i<7;i++){reset();rawput(objects[0],384,invalid[i]);reject(objects[0],-2);}
+ const double badWidth[]={NAN,INFINITY,-INFINITY,0,-1,10001};
+ for(unsigned i=0;i<6;i++){reset();rawput(objects[0],392,badWidth[i]);reject(objects[0],-3);}
+ const double badHeight[]={NAN,INFINITY,-INFINITY,-1,123};
+ for(unsigned i=0;i<5;i++){reset();rawput(objects[0],400,badHeight[i]);reject(objects[0],-3);}
+ reset();rawput(objects[0],400,60/(430.0/932)+0.01);reject(objects[0],-3);CHECK(!numberCalls);
+ for(int n=1;n<=5;n++){
+  reset();reentry=n;CHECK(fvN169RecoverEmpty(objects[0])==-4);CHECK(!writes&&!proofWrites&&!trackWrites&&!fvN169RecoveryAccepted);
+  CHECK(!memcmp(callbackSnapshot,objects[0],2048)&&proof[0]==callbackProof);CHECK(numberCalls==1&&!fvN169RecoveryBusy);
+ }
+ reset();proof[0]=&foreignProof;reject(objects[0],-4);CHECK(proof[0]==&foreignProof);
+ reset();proof[0]=&foreignProof;rawput(objects[0],384,9.0/16);reject(objects[0],2);CHECK(!numberCalls);
+ reset();numberNull=1;reject(objects[0],-4);
+ reset();reentry=6;success(0);CHECK(nestedResult==-4);
+ reset();reentry=7;CHECK(fvN169RecoverEmpty(objects[0])==-4);CHECK(!writes&&!proofWrites&&!trackWrites);
+ reset();mainThread=0;reject(objects[0],-4);CHECK(!numberCalls);
+ reset();on=0;reject(objects[0],-4);CHECK(!numberCalls);
+ reset();fvN169Installed=0;reject(objects[0],-4);CHECK(!numberCalls);
+}
+static void lifecycleTests(void){
+ reset();CHECK(fvN169RecoveryInstall());CHECK(hookCalls==2&&fvN169RecoveryInstalled);CHECK(fvN169RecoveryInstall()&&hookCalls==2);
+ reset();fvN169WillWindowHook(objects[0],"willMoveToWindow:",&appTag);
+ CHECK(willCalls==1&&didCalls==0&&seenSelf==objects[0]&&seenDestination==&appTag&&!strcmp(seenSelector,"willMoveToWindow:"));
+ CHECK(originalRatio==9.0/16&&originalHeight==60/(9.0/16)&&writes==2&&publishes==1);
+ fvN169WillWindowHook(objects[0],"willMoveToWindow:",0);CHECK(willCalls==2&&!seenDestination&&writes==2&&numberCalls==1);
+ reset();fvN169DidWindowHook(objects[0],"didMoveToWindow");
+ CHECK(didCalls==1&&willCalls==0&&seenSelf==objects[0]&&!strcmp(seenSelector,"didMoveToWindow"));
+ CHECK(originalRatio==430.0/932&&originalHeight==60/(430.0/932)&&writes==2&&publishes==1);
+ fvN169DidWindowHook(objects[0],"didMoveToWindow");CHECK(didCalls==2&&writes==2&&numberCalls==1);
+ for(int mode=0;mode<3;mode++){
+  reset();if(mode==0)on=0;if(mode==1)mainThread=0;if(mode==2)fvN169Installed=0;
+  fvN169WillWindowHook(objects[0],"willMoveToWindow:",0);fvN169DidWindowHook(objects[0],"didMoveToWindow");
+  CHECK(willCalls==1&&didCalls==1&&!writes&&!proofWrites&&!trackWrites&&!numberCalls);CHECK(publishes==(mode==1?0u:2u));
+ }
+}
+static void treeTests(void){
+ unsigned budget;
+ reset();budget=0;fvN169WalkExisting(objects[0],0,&budget);CHECK(!writes&&!copies);
+ reset();budget=1;fvN169WalkExisting(0,0,&budget);CHECK(budget==1&&!copies);
+ reset();budget=1;fvN169WalkExisting(objects[0],33,&budget);CHECK(budget==1&&!writes&&!copies);
+ reset();budget=1;fvN169WalkExisting(objects[0],32,&budget);CHECK(!budget&&writes==2&&copies==1&&releases==1);
+ for(unsigned depth=32;depth<=33;depth++){
+  reset();for(unsigned i=0;i<depth;i++){nodes[i].children.count=1;nodes[i].children.values[0]=i+1==depth?(id)objects[0]:(id)&nodes[i+1];}
+  budget=4096;fvN169WalkExisting(&nodes[0],0,&budget);CHECK(writes==(depth==32?2u:0u));CHECK(copies==33&&releases==copies);
+ }
+ reset();nodes[0].children.count=2;nodes[0].children.values[0]=objects[0];nodes[0].children.values[1]=objects[1];
+ budget=2;fvN169WalkExisting(&nodes[0],0,&budget);CHECK(!budget&&writes==2&&proof[0]&&!proof[1]&&copies==2&&releases==2);
+ for(unsigned count=2048;count<=2049;count++){
+  reset();nodes[0].children.count=count;for(unsigned i=0;i<count;i++)nodes[0].children.values[i]=&nodes[1];nodes[0].children.values[count-1]=objects[0];
+  budget=4096;fvN169WalkExisting(&nodes[0],0,&budget);CHECK(writes==(count==2048?2u:0u));CHECK(copies==(count==2048?2049u:1u)&&copies==releases);
+ }
+ for(unsigned count=128;count<=129;count++){
+  reset();windows.count=count;for(unsigned i=0;i<count;i++)windows.values[i]=&nodes[0];windows.values[count-1]=objects[0];
+  fvN169DiscoverExisting();CHECK(writes==(count==128?2u:0u));CHECK(copies==(count==128?129u:1u)&&copies==releases&&publishes==1);
+ }
+ reset();windows.count=1;windows.values[0]=&nodes[0];nodes[0].children.count=2048;
+ for(unsigned i=0;i<2048;i++)nodes[0].children.values[i]=&nodes[1];
+ nodes[1].children.count=2;nodes[1].children.values[0]=&nodes[2];nodes[1].children.values[1]=&nodes[2];
+ nodes[0].children.values[1365]=objects[0];
+ fvN169DiscoverExisting();CHECK(copies==4097&&copies==releases&&!writes&&!proof[0]&&publishes==1);
+ for(int mode=0;mode<3;mode++){
+  reset();windows.count=1;windows.values[0]=objects[0];if(mode==0)on=0;if(mode==1)mainThread=0;if(mode==2)fvN169Installed=0;
+  fvN169DiscoverExisting();CHECK(!copies&&!writes&&!publishes&&!numberCalls);
+ }
+}
+int main(void){
+ coreTests();lifecycleTests();treeTests();
+ printf("PASS actual native aspect recovery: %u checks; pre-init empty recovery, original cache/zero cache, audited UUID/runtime offsets/types, real screen baseline, foreign/reentrant no-write, proof ownership, lifecycle original-once, tree depth/count/4096 budget\n",checks);
+ return 0;
+}

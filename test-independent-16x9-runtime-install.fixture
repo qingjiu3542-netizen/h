@@ -14,6 +14,10 @@ static int checks,mainFlag=1,pref,prefReads,hookCalls,nativeCalls,nativeAvailabl
 static int processAllowed=1,hostAvailable=1,retries,_dispatch_main_q;
 static int fvI169Main(void){return mainFlag;}
 static int enabled(void){prefReads++;return pref;}
+static int fvN169InstallFailure,fvI169InstallReason,publishes,discoveries;
+static void fvN169Publish(void){publishes++;}
+static int fvN169RecoveryInstall(void){return 1;}
+static void fvN169DiscoverExisting(void){discoveries++;}
 static int fvN169Install(void){nativeCalls++;return nativeAvailable;}
 #define S(name) name
 static Class objc_getClass(const char *name){
@@ -49,7 +53,7 @@ static void dispatch_after_f(uint64_t when,void *queue,void *data,void(*fn)(void
 #define CHECK(expr) do {checks++;if(!(expr)){fprintf(stderr,"FAIL install line %d: %s\n",__LINE__,#expr);exit(1);}}while(0)
 static void reset(void){
  fvI169Mode=-1;fvI169Installed=fvI169Attempts=fvI169ReferenceInstalled=0;
- prefReads=hookCalls=nativeCalls=retries=0;
+ prefReads=hookCalls=nativeCalls=retries=0;fvN169InstallFailure=fvI169InstallReason=publishes=discoveries=0;
  pref=mainFlag=nativeAvailable=processAllowed=hostAvailable=1;
 }
 int main(void){
@@ -76,6 +80,9 @@ int main(void){
  reset();nativeAvailable=0;install(0);
  CHECK(fvI169Mode==1);CHECK(fvI169Installed==1);CHECK(nativeCalls==1);CHECK(hookCalls==0);
  pref=0;install(0);CHECK(prefReads==1);CHECK(fvI169Mode==1);CHECK(nativeCalls==1);
+ reset();nativeAvailable=0;fvN169InstallFailure=1;install(0);
+ CHECK(!fvI169Installed);CHECK(retries==1);CHECK(prefReads==1);CHECK(publishes==1);
+ nativeAvailable=1;install(0);CHECK(fvI169Installed);CHECK(prefReads==1);CHECK(discoveries==1);
  printf("PASS startup install: %d checks; production install locks mode once; no live preference reads\n",checks);
  return 0;
 }
